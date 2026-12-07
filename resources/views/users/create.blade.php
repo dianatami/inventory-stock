@@ -10,7 +10,6 @@
     <div class="page-header">
         <div>
             <h1>Tambah Pengguna</h1>
-            <p>Daftarkan akun baru untuk mengakses sistem inventori.</p>
         </div>
 
         <a href="{{ route('users.index') }}" class="btn btn-secondary">

@@ -11,9 +11,7 @@
             <h1>{{ $pageType }}</h1>
             <p>
                 @if ($type === 'in')
-                    Riwayat penerimaan stok produk.
                 @else
-                    Riwayat pengeluaran stok produk.
                 @endif
             </p>
         </div>
@@ -193,9 +191,10 @@
             </table>
         </div>
 
-        <div class="pagination-wrapper">
-            {{ $transactions->links() }}
-        </div>
+@if ($type === 'in')
+    <div class="pagination-wrapper">
+        {{ $transactions->links() }}
     </div>
+@endif
 </div>
 @endsection

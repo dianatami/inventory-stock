@@ -6,7 +6,6 @@
 <div class="page-header">
     <div>
         <h1>Data Produk</h1>
-        <p>Kelola data bahan baku dan barang inventori restoran.</p>
     </div>
 
     <a href="{{ route('products.create') }}" class="btn btn-primary">

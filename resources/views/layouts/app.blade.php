@@ -264,5 +264,41 @@
             </footer>
         </div>
     </div>
+    @if (auth()->user()->role === 'Kepala Logistik')
+        <dialog class="stock-alert-modal" data-stock-alert-modal
+                data-feed="{{ route('notifications.stock-alerts') }}"
+                data-read-url-template="{{ route('notifications.read', ['notification' => '__ID__']) }}"
+                aria-labelledby="stock-alert-title" aria-describedby="stock-alert-description">
+            <div class="stock-alert-modal-content">
+                <h2 id="stock-alert-title">PERINGATAN! STOK BARANG MENIPIS</h2>
+                <p id="stock-alert-description">Harap segera memperhatikan persediaan barang berikut.</p>
+                <div class="stock-alert-list" data-stock-alert-list></div>
+                <p class="stock-alert-status" data-stock-alert-status role="status" aria-live="polite"></p>
+                <div class="stock-alert-actions">
+                    <button class="btn btn-secondary" type="button" data-stock-alert-stop>Matikan Alarm</button>
+                    <button class="btn btn-primary" type="button" data-stock-alert-acknowledge>Mengerti</button>
+                </div>
+            </div>
+        </dialog>
+        <audio data-stock-alert-audio src="{{ asset('sounds/stock-alert.wav') }}" preload="auto" loop></audio>
+        <dialog class="dashboard-order-modal" data-approved-order-notification
+                aria-labelledby="approved-order-title" aria-describedby="approved-order-description">
+            <div class="dashboard-order-modal-content">
+                <button class="dashboard-order-modal-close" type="button" data-acknowledge-approved-orders aria-label="Tutup">
+                    <svg class="interface-icon" aria-hidden="true"><use href="#icon-close"/></svg>
+                </button>
+                <span class="dashboard-order-modal-label">PESANAN DISETUJUI</span>
+                <h2 id="approved-order-title">Pesanan outlet telah disetujui</h2>
+                <p id="approved-order-description">Admin Prolog telah menyetujui pesanan berikut.</p>
+                <div class="dashboard-order-modal-list" data-approved-order-list></div>
+                <div class="dashboard-order-modal-actions">
+                    <a class="btn btn-primary" href="{{ route('warehouse.orders.index', ['status' => 'approved']) }}" data-approved-order-link>
+                        Lihat Pesanan
+                    </a>
+                    <button class="btn btn-secondary" type="button" data-acknowledge-approved-orders>Mengerti</button>
+                </div>
+            </div>
+        </dialog>
+    @endif
 </body>
 </html>

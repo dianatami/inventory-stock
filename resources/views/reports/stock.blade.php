@@ -11,7 +11,6 @@
     <div class="page-header">
         <div>
             <h1>LAPORAN INVENTORI</h1>
-            <p>Laporan kondisi stok dan pergerakan produk.</p>
         </div>
     </div>
 
@@ -137,7 +136,6 @@
             <div class="page-header">
                 <div>
                     <h2>Stok Produk</h2>
-                    <p>Menampilkan kondisi stok produk saat ini.</p>
                 </div>
 
                 <span class="badge">

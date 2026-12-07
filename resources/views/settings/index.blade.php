@@ -20,7 +20,6 @@
     <div class="settings-grid">
         <section class="card form-panel">
             <h2>Profil</h2>
-            <p>Informasi identitas akun yang digunakan pada sistem.</p>
             <form action="{{ route('settings.profile.update') }}" method="POST">
                 @csrf
                 @method('PUT')
@@ -69,7 +68,6 @@
     @if ($user->role === 'Manager')
         <section class="card settings-user-note">
             <h2>Manajemen Akun Pengguna</h2>
-            <p>Kelola akun pengguna dan hak akses melalui menu Manajemen Pengguna.</p>
             <a href="{{ route('users.index') }}" class="btn btn-secondary">Buka Manajemen Pengguna</a>
         </section>
     @endif

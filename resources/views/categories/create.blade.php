@@ -7,7 +7,6 @@
 @section('content')
     <div class="section-panel form-panel">
         <h3>Form Tambah Kategori</h3>
-        <p>Masukkan informasi kategori yang ingin ditambahkan.</p>
 
         @if ($errors->any())
             <div class="alert-error">

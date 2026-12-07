@@ -13,13 +13,19 @@
         $whatsappDigits = '62'.substr($whatsappDigits, 1);
     }
     $canOpenSupplierWhatsApp = strlen($whatsappDigits) >= 8 && strlen($whatsappDigits) <= 15;
-    $supplierMessage = 'Halo '.$supplier?->name.', kami ingin menindaklanjuti kebutuhan '.$logisticsRequest->product->name
-        .' sebanyak '.number_format($logisticsRequest->quantity, 0, ',', '.').' '.$logisticsRequest->unit
-        .'. Stok gudang saat ini '.number_format($logisticsRequest->product->stock, 0, ',', '.')
-        .' '.$logisticsRequest->unit.' (batas minimum '
-        .number_format($logisticsRequest->product->minimum_stock, 0, ',', '.').' '.$logisticsRequest->unit
-        .'). Nomor permintaan: '.$logisticsRequest->request_number
-        .($logisticsRequest->reason ? '. Keterangan: '.$logisticsRequest->reason : '');
+    $productName = $logisticsRequest->product->name;
+    $orderQuantity = number_format($logisticsRequest->quantity, 0, ',', '.').' '.$logisticsRequest->unit;
+    $supplierMessage = 'Halo '.$supplier?->name.",\n\n"
+        .'Kami ingin mengajukan pemesanan '.$productName.' sebanyak '.$orderQuantity
+        ." untuk memenuhi kebutuhan persediaan gudang.\n\n"
+        ."Adapun rincian pemesanan sebagai berikut:\n\n"
+        .'- Nama Barang: '.$productName."\n"
+        .'- Jumlah Pemesanan: '.$orderQuantity."\n"
+        .'- Nomor Permintaan: '.$logisticsRequest->request_number."\n"
+        .'- Alamat Pengiriman: '.config('app.warehouse_address')."\n\n"
+        ."Kami mohon konfirmasi terkait ketersediaan barang dan estimasi waktu pengiriman ke alamat yang telah dicantumkan.\n\n"
+        ."Apabila pesanan dapat dipenuhi, mohon diinformasikan agar proses pemesanan dapat segera ditindaklanjuti.\n\n"
+        .'Terima kasih atas perhatian dan kerja samanya.';
 @endphp
 <div class="container">
     <div class="page-header"><div><h1>{{ $logisticsRequest->request_number }}</h1></div><a href="{{ route('logistics-requests.index') }}" class="btn btn-secondary">Kembali</a></div>

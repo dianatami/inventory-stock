@@ -6,7 +6,6 @@
 <div class="page-header">
     <div>
         <h1>Data Supplier</h1>
-        <p>Kelola data pemasok bahan baku restoran.</p>
     </div>
 
     <a href="{{ route('suppliers.create') }}" class="btn btn-primary">

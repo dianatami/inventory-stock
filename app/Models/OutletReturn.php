@@ -12,7 +12,7 @@ class OutletReturn extends Model
     protected $fillable = [
         'return_number', 'outlet_order_id', 'outlet_receipt_id', 'outlet_id',
         'requested_by', 'reviewed_by', 'dispatched_by', 'verified_by',
-        'status', 'reason', 'decision_notes', 'reviewed_at', 'dispatched_at', 'verified_at',
+        'status', 'reason', 'evidence_path', 'decision_notes', 'reviewed_at', 'dispatched_at', 'verified_at',
     ];
 
     protected $casts = [

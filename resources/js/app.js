@@ -130,6 +130,42 @@ document.addEventListener('DOMContentLoaded', () => {
         const items = root.querySelector('[data-notification-items]');
         const readAll = root.querySelector('[data-notification-read-all]');
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+        const approvedOrderDialog = document.querySelector('[data-approved-order-notification]');
+        const approvedOrderList = approvedOrderDialog?.querySelector('[data-approved-order-list]');
+        const approvedOrderNotifications = new Map();
+
+        const renderApprovedOrderNotifications = (notifications) => {
+            if (!approvedOrderDialog || !approvedOrderList) return;
+
+            notifications.forEach((notification) => {
+                if (!notification.approved_order) return;
+                if (notification.read) {
+                    approvedOrderNotifications.delete(notification.id);
+                } else {
+                    approvedOrderNotifications.set(notification.id, notification);
+                }
+            });
+
+            if (approvedOrderNotifications.size === 0) {
+                if (approvedOrderDialog.open) approvedOrderDialog.close();
+                return;
+            }
+
+            approvedOrderList.replaceChildren();
+            approvedOrderNotifications.forEach((notification) => {
+                const item = document.createElement('div');
+                const title = document.createElement('strong');
+                const message = document.createElement('span');
+                title.textContent = notification.title;
+                message.textContent = notification.message;
+                item.append(title, message);
+                approvedOrderList.append(item);
+            });
+
+            if (!approvedOrderDialog.open && typeof approvedOrderDialog.showModal === 'function') {
+                approvedOrderDialog.showModal();
+            }
+        };
 
         const render = (payload) => {
             badge.textContent = payload.unread_count > 99 ? '99+' : String(payload.unread_count);
@@ -195,6 +231,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (markRead) card.append(markRead);
                 items.append(card);
             });
+
+            renderApprovedOrderNotifications(payload.items);
         };
 
         const loadNotifications = async () => {
@@ -224,6 +262,43 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         };
 
+        const acknowledgeApprovedOrders = async () => {
+            if (!approvedOrderDialog) return;
+
+            const notifications = Array.from(approvedOrderNotifications.values());
+            approvedOrderNotifications.clear();
+            approvedOrderDialog.close();
+            try {
+                const responses = await Promise.all(notifications.map((notification) => fetch(notification.read_url, {
+                    method: notification.read_method,
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                })));
+                if (responses.some((response) => !response.ok)) {
+                    throw new Error('Status baca pesanan gagal diperbarui.');
+                }
+                await loadNotifications();
+            } catch (error) {
+                console.error('Notifikasi pesanan disetujui gagal diperbarui.', error);
+            }
+        };
+
+        if (approvedOrderDialog) {
+            approvedOrderDialog.querySelectorAll('[data-acknowledge-approved-orders]').forEach((button) => {
+                button.addEventListener('click', acknowledgeApprovedOrders);
+            });
+            approvedOrderDialog.addEventListener('cancel', (event) => {
+                event.preventDefault();
+                acknowledgeApprovedOrders();
+            });
+            approvedOrderDialog.querySelector('[data-approved-order-link]')?.addEventListener('click', async (event) => {
+                event.preventDefault();
+                const destination = event.currentTarget.href;
+                await acknowledgeApprovedOrders();
+                window.location.assign(destination);
+            });
+        }
+
         toggle.addEventListener('click', (event) => {
             event.preventDefault();
             panel.hidden = !panel.hidden;
@@ -241,7 +316,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         loadNotifications();
-        window.setInterval(loadNotifications, 60000);
+        window.setInterval(loadNotifications, approvedOrderDialog ? 15000 : 60000);
         }
     }
 
@@ -419,4 +494,138 @@ document.addEventListener('DOMContentLoaded', () => {
 
         search.value = selectedOption()?.textContent.trim() ?? '';
     });
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+    const dialog = document.querySelector('[data-stock-alert-modal]');
+    if (!dialog) return;
+
+    const audio = document.querySelector('[data-stock-alert-audio]');
+    const list = dialog.querySelector('[data-stock-alert-list]');
+    const status = dialog.querySelector('[data-stock-alert-status]');
+    const stopButton = dialog.querySelector('[data-stock-alert-stop]');
+    const acknowledgeButton = dialog.querySelector('[data-stock-alert-acknowledge]');
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+    const alerts = new Map();
+    let alarmStopped = false;
+    let loading = false;
+
+    const renderAlerts = () => {
+        list.replaceChildren();
+        alerts.forEach((alert) => {
+            const item = document.createElement('article');
+            item.className = 'stock-alert-item';
+            const name = document.createElement('strong');
+            name.textContent = alert.name;
+            const details = document.createElement('p');
+            details.textContent = `Stok saat ini: ${alert.current_stock} ${alert.unit} · Batas minimum: ${alert.minimum_stock} ${alert.unit}`;
+            item.append(name, details);
+            list.append(item);
+        });
+    };
+
+    const startAlarm = () => {
+        if (!dialog.open || alarmStopped) return;
+        audio.play().catch((error) => {
+            if (error.name !== 'NotAllowedError') {
+                status.textContent = 'Alarm tidak dapat diputar. Periksa file suara atau pengaturan audio browser.';
+                console.error('Alarm stok menipis gagal diputar.', error);
+            }
+        });
+    };
+
+    const stopAlarm = () => {
+        alarmStopped = true;
+        audio.pause();
+        audio.currentTime = 0;
+    };
+
+    const retryAlarmAfterGesture = () => {
+        if (dialog.open && !alarmStopped && audio.paused) startAlarm();
+    };
+
+    const pollAlerts = async () => {
+        if (loading) return;
+        loading = true;
+        try {
+            const response = await fetch(dialog.dataset.feed, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+            });
+            if (!response.ok) throw new Error('Peringatan stok gagal dimuat.');
+            const payload = await response.json();
+            const newAlerts = payload.items.filter((alert) => {
+                const currentAlert = alerts.get(alert.id);
+                return !currentAlert
+                    || currentAlert.severity !== alert.severity
+                    || currentAlert.notified_at !== alert.notified_at;
+            });
+            const activeAlerts = new Map(payload.active_items.map((alert) => [alert.id, alert]));
+            alerts.forEach((alert, id) => {
+                const currentAlert = activeAlerts.get(id);
+                if (!currentAlert) {
+                    alerts.delete(id);
+                } else {
+                    alerts.set(id, currentAlert);
+                }
+            });
+            payload.items.forEach((alert) => alerts.set(alert.id, alert));
+
+            if (alerts.size > 0) renderAlerts();
+            if (newAlerts.length > 0) {
+                if (!dialog.open) {
+                    dialog.showModal();
+                    alarmStopped = false;
+                } else if (alarmStopped) {
+                    alarmStopped = false;
+                }
+                startAlarm();
+            } else if (alerts.size === 0 && dialog.open) {
+                stopAlarm();
+                dialog.close();
+            }
+        } catch (error) {
+            status.textContent = error.message || 'Peringatan stok tidak dapat dimuat.';
+            console.error('Polling peringatan stok gagal.', error);
+        } finally {
+            loading = false;
+            window.setTimeout(pollAlerts, 60000);
+        }
+    };
+
+    stopButton.addEventListener('click', stopAlarm);
+    acknowledgeButton.addEventListener('click', async () => {
+        acknowledgeButton.disabled = true;
+        const readUrlTemplate = dialog.dataset.readUrlTemplate;
+        try {
+            await Promise.all(Array.from(alerts.keys()).map(async (id) => {
+                const url = readUrlTemplate.replace('__ID__', encodeURIComponent(String(id)));
+                const response = await fetch(url, {
+                    method: 'PATCH',
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                });
+                if (!response.ok) throw new Error('Status peringatan stok gagal diperbarui.');
+            }));
+            stopAlarm();
+            dialog.close();
+            alerts.clear();
+            renderAlerts();
+            status.textContent = '';
+        } catch (error) {
+            status.textContent = error.message || 'Peringatan stok belum dapat ditutup.';
+            console.error('Peringatan stok gagal ditandai dibaca.', error);
+        } finally {
+            acknowledgeButton.disabled = false;
+        }
+    });
+    dialog.addEventListener('cancel', (event) => event.preventDefault());
+    document.addEventListener('pointerdown', retryAlarmAfterGesture);
+    document.addEventListener('keydown', retryAlarmAfterGesture);
+    audio.addEventListener('error', () => {
+        status.textContent = 'File alarm stok menipis tidak dapat dimuat.';
+        console.error('File alarm stok menipis gagal dimuat.');
+    });
+
+    pollAlerts();
 });

@@ -11,7 +11,6 @@
     <div class="page-header">
         <div>
             <h1>Edit Pengguna</h1>
-            <p>Perbarui informasi akun dan hak akses pengguna.</p>
         </div>
 
         <a href="{{ route('users.index') }}" class="btn btn-secondary">

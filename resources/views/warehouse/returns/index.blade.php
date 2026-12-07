@@ -11,12 +11,13 @@
         'verified' => 'Selesai',
     ];
 @endphp
-<div class="container"><div class="page-header"><div><h1>Pengajuan Retur Outlet</h1><p>Kepala Logistik menyetujui pengajuan; gudang mencatat stok kembali setelah verifikasi fisik.</p></div></div>
+<div class="container"><div class="page-header"><div><h1>Pengajuan Retur Outlet</h1></div></div>
     @if ($errors->any())<div class="alert alert-danger"><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
     @forelse ($returns as $return)
         <section class="card" style="margin-bottom:18px">
             <div class="page-header"><div><h2>{{ $return->return_number }} · {{ $return->outlet->name }}</h2><p>{{ $return->created_at->format('d/m/Y H:i') }} · <span class="badge">{{ $returnStatusLabels[$return->status] ?? $return->status }}</span></p></div></div>
             <p><strong>Alasan:</strong> {{ $return->reason }}</p>
+            @if ($return->evidence_path)<p><a href="{{ route('warehouse.returns.evidence', $return) }}" target="_blank" rel="noopener noreferrer">Lihat foto bukti</a></p>@endif
             @if ($return->decision_notes)<p>{{ $return->decision_notes }}</p>@endif
             @if ($return->dispatched_at)<p><strong>Dikirim oleh:</strong> {{ $return->dispatcher?->name ?? '-' }} · {{ $return->dispatched_at->format('d/m/Y H:i') }}</p>@endif
             <div class="table-responsive"><table class="table"><thead><tr><th>Produk</th><th>Diajukan</th><th>Kondisi</th><th>Catatan</th><th>Dikirim outlet</th><th>Layak diterima gudang</th></tr></thead><tbody>

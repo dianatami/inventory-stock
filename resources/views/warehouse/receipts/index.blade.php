@@ -2,9 +2,9 @@
 @section('title', 'Validasi Penerimaan - MieTime Logistik')
 @section('page-title', 'Distribusi Barang')
 @section('content')
-<div class="container"><div class="page-header"><div><h1>Validasi Penerimaan</h1><p>Periksa jumlah barang yang dilaporkan outlet dan tambahkan hanya jumlah yang disetujui ke stok outlet.</p></div><a href="{{ route('distributions.index') }}" class="btn btn-primary">Lihat Distribusi</a></div>
+<div class="container"><div class="page-header"><div><h1>Validasi Penerimaan</h1></div><a href="{{ route('distributions.index') }}" class="btn btn-primary">Lihat Distribusi</a></div>
     @if ($errors->any())<div class="alert alert-danger"><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-    <div class="page-header"><div><h2>Konfirmasi Barang Diterima Outlet</h2><p>Stok outlet bertambah setelah jumlah aktual dikonfirmasi oleh petugas gudang.</p></div></div>
+    <div class="page-header"><div><h2>Konfirmasi Barang Diterima Outlet</h2></div></div>
     @forelse ($receipts as $receipt)
         <section class="card" style="margin-bottom:18px">
             <div class="page-header"><div><h2>{{ $receipt->order->order_number }} · {{ $receipt->outlet->name }}</h2><p>Dikonfirmasi {{ $receipt->submitted_at->format('d/m/Y H:i') }} · <span class="badge">{{ ucfirst($receipt->status) }}</span></p></div></div>

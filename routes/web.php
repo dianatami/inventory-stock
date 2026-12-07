@@ -3,8 +3,8 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\LowStockController;
 use App\Http\Controllers\LogisticsRequestController;
+use App\Http\Controllers\LowStockController;
 use App\Http\Controllers\OrderManagementController;
 use App\Http\Controllers\OutletController;
 use App\Http\Controllers\OutletOrderRecapController;
@@ -113,6 +113,9 @@ Route::middleware(['auth', 'role:Manager,Admin Prolog,Kepala Logistik'])->group(
         ->name('notifications.low-stock.legacy');
     Route::get('/notifications/feed', [LowStockController::class, 'feed'])
         ->name('notifications.feed');
+    Route::get('/notifications/stock-alerts', [LowStockController::class, 'stockAlerts'])
+        ->middleware('role:Kepala Logistik')
+        ->name('notifications.stock-alerts');
     Route::patch('/notifications/{notification}/read', [LowStockController::class, 'markRead'])
         ->name('notifications.read');
     Route::patch('/notifications/activity/{notification}/read', [LowStockController::class, 'markActivityRead'])
@@ -191,6 +194,8 @@ Route::middleware(['auth', 'role:Admin Prolog'])->group(function () {
 Route::middleware(['auth', 'role:Manager,Admin Prolog,Kepala Logistik'])->group(function () {
     Route::get('/warehouse/returns', [OutletReturnManagementController::class, 'index'])
         ->name('warehouse.returns.index');
+    Route::get('/warehouse/returns/{return}/evidence', [OutletReturnManagementController::class, 'evidence'])
+        ->name('warehouse.returns.evidence');
 });
 
 Route::middleware(['auth', 'role:Manager,Kepala Logistik'])->group(function () {
@@ -214,6 +219,8 @@ Route::middleware(['auth', 'role:User Outlet'])->prefix('outlet')->name('outlet.
     Route::get('/returns', [OutletPortalController::class, 'returns'])->name('returns.index');
     Route::get('/returns/create', [OutletPortalController::class, 'createReturn'])->name('returns.create');
     Route::post('/returns', [OutletPortalController::class, 'storeReturn'])->name('returns.store');
+    Route::get('/returns/{return}/evidence', [OutletReturnManagementController::class, 'evidence'])
+        ->name('returns.evidence');
     Route::post('/returns/{return}/dispatch', [OutletPortalController::class, 'dispatchReturn'])
         ->name('returns.dispatch');
     Route::get('/stocktake', [OutletPortalController::class, 'stocktake'])->name('stocktake');

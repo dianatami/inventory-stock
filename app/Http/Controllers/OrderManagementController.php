@@ -65,7 +65,12 @@ class OrderManagementController extends Controller
 
     public function waybill(OutletOrder $order)
     {
-        $order = OutletOrder::with(['outlet', 'dispatcher', 'items.product'])
+        $order = OutletOrder::with([
+            'outlet',
+            'dispatcher',
+            'items.product.category',
+            'receipt.items',
+        ])
             ->whereKey($order->id)
             ->whereIn('status', ['dispatched', 'receipt_submitted', 'completed'])
             ->firstOrFail();
@@ -189,6 +194,7 @@ class OrderManagementController extends Controller
     ) {
         $validated = $request->validate([
             'driver_name' => ['nullable', 'string', 'max:255'],
+            'vehicle_name' => ['nullable', 'string', 'max:255'],
         ]);
 
         DB::transaction(function () use ($request, $order, $validated) {
@@ -260,6 +266,7 @@ class OrderManagementController extends Controller
                 'dispatched_at' => now(),
                 'dispatched_by' => $request->user()->id,
                 'driver_name' => $validated['driver_name'] ?? null,
+                'vehicle_name' => $validated['vehicle_name'] ?? null,
             ]);
             WorkflowStatusHistory::record(
                 $order,

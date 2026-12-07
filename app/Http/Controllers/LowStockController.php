@@ -165,6 +165,35 @@ class LowStockController extends Controller
         ]);
     }
 
+    public function stockAlerts(Request $request, LowStockNotificationService $notificationSync)
+    {
+        abort_unless($request->user()->role === 'Kepala Logistik', 403);
+
+        $notificationSync->sync();
+        $activeNotifications = LowStockNotification::with('product')
+            ->whereNull('resolved_at')
+            ->latest('notified_at')
+            ->get();
+        $formatAlert = fn (LowStockNotification $notification) => [
+            'id' => $notification->id,
+            'name' => $notification->product->name,
+            'current_stock' => $notification->current_stock,
+            'minimum_stock' => $notification->minimum_stock,
+            'unit' => $notification->product->unit,
+            'severity' => $notification->severity,
+            'notified_at' => $notification->notified_at->timestamp,
+        ];
+        $items = $activeNotifications
+            ->whereNull('read_at')
+            ->map($formatAlert)
+            ->values();
+
+        return response()->json([
+            'items' => $items,
+            'active_items' => $activeNotifications->map($formatAlert)->values(),
+        ]);
+    }
+
     public function markRead(Request $request, LowStockNotification $notification)
     {
         abort_unless($this->canViewStock($request), 403);
@@ -283,6 +312,9 @@ class LowStockController extends Controller
             'created_at' => $notification->created_at->locale('id')->translatedFormat('d M Y H:i'),
             'timestamp' => $notification->created_at->timestamp,
             'read' => $notification->read_at !== null,
+            'approved_order' => $notification->category === 'purchase_order'
+                && $notification->reference_type === 'order'
+                && str_ends_with($notification->title, ' disetujui'),
             'action_url' => $target,
             'action_label' => match ($notification->category) {
                 'purchase_order' => 'Detail pesanan',

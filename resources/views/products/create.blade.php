@@ -7,7 +7,6 @@
 <div class="page-header">
     <div>
         <h1>Tambah Produk</h1>
-        <p>Tambahkan data bahan baku atau barang inventori baru.</p>
     </div>
 
     <a href="{{ route('products.index') }}" class="btn btn-secondary">

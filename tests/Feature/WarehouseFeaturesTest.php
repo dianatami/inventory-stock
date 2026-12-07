@@ -193,6 +193,83 @@ class WarehouseFeaturesTest extends TestCase
         $this->assertDatabaseCount('low_stock_notifications', 2);
     }
 
+    public function test_stock_alert_popup_feed_lists_new_active_alerts_for_logistics_head_only(): void
+    {
+        [$manager, $product] = $this->createManagerAndProduct(4);
+        $head = User::factory()->create([
+            'username' => 'stock-alert-head',
+            'role' => 'Kepala Logistik',
+            'is_active' => true,
+        ]);
+        $product->update(['minimum_stock' => 5]);
+        Product::create([
+            'code' => 'WH-002',
+            'name' => 'Minyak Goreng',
+            'category_id' => $product->category_id,
+            'unit' => 'liter',
+            'stock' => 0,
+            'minimum_stock' => 2,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($head)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('data-stock-alert-modal', false)
+            ->assertSee('PERINGATAN! STOK BARANG MENIPIS')
+            ->assertSee('sounds/stock-alert.wav');
+
+        $this->getJson(route('notifications.stock-alerts'))
+            ->assertOk()
+            ->assertJsonCount(2, 'items')
+            ->assertJsonFragment([
+                'name' => 'Beras',
+                'current_stock' => 4,
+                'minimum_stock' => 5,
+                'unit' => 'kg',
+            ])
+            ->assertJsonFragment([
+                'name' => 'Minyak Goreng',
+                'current_stock' => 0,
+                'minimum_stock' => 2,
+                'unit' => 'liter',
+            ]);
+
+        $firstNotification = \App\Models\LowStockNotification::where('product_id', $product->id)->firstOrFail();
+        $this->patch(route('notifications.read', $firstNotification))->assertNoContent();
+        $this->getJson(route('notifications.stock-alerts'))
+            ->assertOk()
+            ->assertJsonCount(1, 'items')
+            ->assertJsonPath('items.0.name', 'Minyak Goreng');
+
+        $this->get(route('notifications.low-stock'))
+            ->assertOk()
+            ->assertSee('Beras')
+            ->assertSee('Minyak Goreng');
+
+        $product->update(['stock' => 5]);
+        $this->getJson(route('notifications.stock-alerts'))
+            ->assertOk()
+            ->assertJsonCount(1, 'items');
+        $product->update(['stock' => 6]);
+        $this->getJson(route('notifications.stock-alerts'))
+            ->assertOk()
+            ->assertJsonCount(1, 'items');
+        $this->assertNotNull($firstNotification->fresh()->resolved_at);
+
+        $this->post(route('notifications.read-all'))->assertNoContent();
+        $product->update(['stock' => 4]);
+        $this->getJson(route('notifications.stock-alerts'))
+            ->assertOk()
+            ->assertJsonCount(1, 'items')
+            ->assertJsonPath('items.0.name', 'Beras');
+        $this->assertDatabaseCount('low_stock_notifications', 3);
+
+        $this->actingAs($manager)
+            ->getJson(route('notifications.stock-alerts'))
+            ->assertForbidden();
+    }
+
     public function test_stock_notifications_link_to_logistics_requests_only_for_warehouse_roles(): void
     {
         [$manager, $product] = $this->createManagerAndProduct(4);

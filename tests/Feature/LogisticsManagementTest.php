@@ -94,7 +94,19 @@ class LogisticsManagementTest extends TestCase
         $this->get(route('logistics-requests.show', $request))
             ->assertOk()
             ->assertSee('Hubungi Supplier via WhatsApp')
-            ->assertSee('wa.me/628123456789');
+            ->assertSee('wa.me/628123456789')
+            ->assertSee('text='.rawurlencode(
+                "Halo Supplier Tepung,\n\n"
+                ."Kami ingin mengajukan pemesanan Tepung sebanyak 9 kg untuk memenuhi kebutuhan persediaan gudang.\n\n"
+                ."Adapun rincian pemesanan sebagai berikut:\n\n"
+                ."- Nama Barang: Tepung\n"
+                ."- Jumlah Pemesanan: 9 kg\n"
+                ."- Nomor Permintaan: {$request->request_number}\n"
+                .'- Alamat Pengiriman: '.config('app.warehouse_address')."\n\n"
+                ."Kami mohon konfirmasi terkait ketersediaan barang dan estimasi waktu pengiriman ke alamat yang telah dicantumkan.\n\n"
+                ."Apabila pesanan dapat dipenuhi, mohon diinformasikan agar proses pemesanan dapat segera ditindaklanjuti.\n\n"
+                .'Terima kasih atas perhatian dan kerja samanya.'
+            ));
 
         $this->actingAs($manager)
             ->get(route('logistics-requests.index'))
@@ -164,6 +176,74 @@ class LogisticsManagementTest extends TestCase
 
         $this->assertDatabaseMissing('logistics_requests', ['product_id' => $safeProduct->id]);
         $this->assertSame(2, $lowStockProduct->fresh()->stock);
+        $this->assertSame(8, $safeProduct->fresh()->stock);
+    }
+
+    public function test_logistics_request_can_submit_multiple_products_without_partial_creation(): void
+    {
+        $head = User::factory()->create(['role' => 'Kepala Logistik', 'is_active' => true]);
+        $category = Category::create(['name' => 'Kategori permintaan banyak barang']);
+        $firstProduct = Product::create([
+            'code' => 'MULTI-REQ-001',
+            'name' => 'Barang menipis pertama',
+            'category_id' => $category->id,
+            'unit' => 'pcs',
+            'stock' => 1,
+            'minimum_stock' => 5,
+            'is_active' => true,
+        ]);
+        $secondProduct = Product::create([
+            'code' => 'MULTI-REQ-002',
+            'name' => 'Barang menipis kedua',
+            'category_id' => $category->id,
+            'unit' => 'dus',
+            'stock' => 2,
+            'minimum_stock' => 5,
+            'is_active' => true,
+        ]);
+        $safeProduct = Product::create([
+            'code' => 'MULTI-REQ-003',
+            'name' => 'Barang dengan stok aman',
+            'category_id' => $category->id,
+            'unit' => 'pcs',
+            'stock' => 8,
+            'minimum_stock' => 5,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($head)
+            ->get(route('logistics-requests.create'))
+            ->assertOk()
+            ->assertSee('Tambah Barang')
+            ->assertSee('items[0][product_id]', false);
+
+        $this->post(route('logistics-requests.store'), [
+            'items' => [
+                ['product_id' => $firstProduct->id, 'quantity' => 10],
+                ['product_id' => $secondProduct->id, 'quantity' => 20],
+            ],
+            'reason' => 'Kebutuhan persediaan gudang.',
+        ])
+            ->assertRedirect(route('logistics-requests.index'))
+            ->assertSessionHas('success', '2 permintaan barang berhasil diajukan.');
+
+        $requests = LogisticsRequest::orderBy('id')->get();
+        $this->assertCount(2, $requests);
+        $this->assertCount(2, $requests->pluck('request_number')->unique());
+        $this->assertSame([$firstProduct->id, $secondProduct->id], $requests->pluck('product_id')->all());
+        $this->assertSame([10, 20], $requests->pluck('quantity')->all());
+
+        $this->post(route('logistics-requests.store'), [
+            'items' => [
+                ['product_id' => $firstProduct->id, 'quantity' => 10],
+                ['product_id' => $safeProduct->id, 'quantity' => 20],
+            ],
+            'reason' => 'Permintaan tidak boleh dibuat sebagian.',
+        ])->assertSessionHasErrors('items.1.product_id');
+
+        $this->assertCount(2, LogisticsRequest::all());
+        $this->assertSame(1, $firstProduct->fresh()->stock);
+        $this->assertSame(2, $secondProduct->fresh()->stock);
         $this->assertSame(8, $safeProduct->fresh()->stock);
     }
 

@@ -12,11 +12,6 @@
     <div class="page-header">
         <div>
             <h1>{{ $type === 'in' ? 'Input Stok Masuk' : 'Input Stok Keluar' }}</h1>
-            <p>
-                {{ $type === 'in'
-                    ? 'Catat penerimaan stok produk ke dalam inventori.'
-                    : 'Catat pengeluaran stok produk dari inventori.' }}
-            </p>
         </div>
 
         <a href="{{ $type === 'in' ? route('stock-in.index') : route('stock-out.index') }}"
@@ -106,9 +101,6 @@
                 @enderror
 
                 @if ($type === 'out')
-                    <small>
-                        Barang yang dikirim tidak boleh melebihi stok yang tersedia.
-                    </small>
                 @endif
             </div>
 

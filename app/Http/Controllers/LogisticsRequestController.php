@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\LogisticsRequest;
 use App\Models\Product;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -48,34 +49,66 @@ class LogisticsRequestController extends Controller
 
     public function store(Request $request)
     {
-        $validated = $request->validate([
-            'product_id' => ['required', 'integer', 'exists:products,id'],
-            'quantity' => ['required', 'integer', 'min:1', 'max:4294967295'],
-            'reason' => ['required', 'string', 'max:5000'],
-        ]);
-        $product = Product::whereKey($validated['product_id'])
-            ->where('is_active', true)
-            ->whereColumn('stock', '<=', 'minimum_stock')
-            ->first();
-
-        if (! $product) {
-            throw ValidationException::withMessages([
-                'product_id' => 'Barang sudah tidak menipis atau tidak tersedia. Perbarui halaman lalu pilih barang dengan stok di bawah batas minimum.',
+        $isLegacyRequest = ! $request->has('items') && $request->has('product_id');
+        if ($isLegacyRequest) {
+            $request->merge([
+                'items' => [[
+                    'product_id' => $request->input('product_id'),
+                    'quantity' => $request->input('quantity'),
+                ]],
             ]);
         }
 
-        $logisticsRequest = LogisticsRequest::create([
-            'request_number' => 'REQ-'.now()->format('Ymd').'-'.Str::upper(Str::random(6)),
-            'requested_by' => $request->user()->id,
-            'product_id' => $product->id,
-            'quantity' => $validated['quantity'],
-            'unit' => $product->unit,
-            'reason' => $validated['reason'] ?? null,
-            'status' => 'pending',
+        $validated = $request->validate([
+            'items' => ['required', 'array', 'min:1'],
+            'items.*' => ['required', 'array:product_id,quantity'],
+            'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
+            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:4294967295'],
+            'reason' => ['required', 'string', 'max:5000'],
         ]);
 
+        $logisticsRequests = DB::transaction(function () use ($validated, $request, $isLegacyRequest) {
+            $products = Product::whereIn(
+                'id',
+                array_column($validated['items'], 'product_id')
+            )
+                ->where('is_active', true)
+                ->whereColumn('stock', '<=', 'minimum_stock')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            foreach ($validated['items'] as $index => $item) {
+                if (! $products->has($item['product_id'])) {
+                    throw ValidationException::withMessages([
+                        ($isLegacyRequest ? 'product_id' : "items.{$index}.product_id") => 'Barang sudah tidak menipis atau tidak tersedia. Perbarui halaman lalu pilih barang dengan stok di bawah batas minimum.',
+                    ]);
+                }
+            }
+
+            $requests = [];
+            foreach ($validated['items'] as $item) {
+                $product = $products->get($item['product_id']);
+                $requests[] = LogisticsRequest::create([
+                    'request_number' => 'REQ-'.now()->format('Ymd').'-'.Str::upper(Str::random(6)),
+                    'requested_by' => $request->user()->id,
+                    'product_id' => $product->id,
+                    'quantity' => $item['quantity'],
+                    'unit' => $product->unit,
+                    'reason' => $validated['reason'] ?? null,
+                    'status' => 'pending',
+                ]);
+            }
+
+            return $requests;
+        });
+
+        $successMessage = count($logisticsRequests) === 1
+            ? 'Permintaan '.$logisticsRequests[0]->request_number.' berhasil diajukan.'
+            : count($logisticsRequests).' permintaan barang berhasil diajukan.';
+
         return redirect()->route('logistics-requests.index')
-            ->with('success', 'Permintaan '.$logisticsRequest->request_number.' berhasil diajukan.');
+            ->with('success', $successMessage);
     }
 
     public function show(Request $request, LogisticsRequest $logisticsRequest)

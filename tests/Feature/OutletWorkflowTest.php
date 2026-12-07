@@ -11,6 +11,8 @@ use App\Models\Product;
 use App\Models\SystemNotification;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class OutletWorkflowTest extends TestCase
@@ -19,6 +21,7 @@ class OutletWorkflowTest extends TestCase
 
     public function test_order_receipt_stocktake_and_return_update_stocks_once(): void
     {
+        Storage::fake('local');
         [$manager, $outletUser, $outlet, $product] = $this->makeInventory();
         $admin = User::factory()->create([
             'username' => 'workflow-admin',
@@ -75,8 +78,8 @@ class OutletWorkflowTest extends TestCase
 
         $this->actingAs($manager)
             ->patch(route('warehouse.orders.review', $order), [
-            'decision' => 'approve',
-            'approved' => [$orderItem->id => 5],
+                'decision' => 'approve',
+                'approved' => [$orderItem->id => 5],
             ])->assertForbidden();
 
         $this->actingAs($admin)
@@ -99,12 +102,27 @@ class OutletWorkflowTest extends TestCase
         $this->actingAs($logisticsHead)
             ->getJson(route('notifications.feed'))
             ->assertOk()
-            ->assertJsonFragment(['category' => 'purchase_order', 'reference_number' => $order->order_number]);
+            ->assertJsonFragment(['category' => 'purchase_order', 'reference_number' => $order->order_number])
+            ->assertJsonPath('items.0.approved_order', true)
+            ->assertJsonPath('items.0.read', false);
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('data-approved-order-notification', false)
+            ->assertSee('Pesanan outlet telah disetujui');
         $this->get(route('warehouse.orders.index'))
             ->assertOk()
-            ->assertSee('Kirim Barang');
-        $this->post(route('warehouse.orders.dispatch', $order), ['driver_name' => 'Budi Santoso'])
+            ->assertSee('Kirim Barang')
+            ->assertSee('name="vehicle_name"', false);
+        $this->post(route('warehouse.orders.dispatch', $order), [
+            'driver_name' => 'Budi Santoso',
+            'vehicle_name' => 'Truk B 1234 XYZ',
+        ])
             ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('outlet_orders', [
+            'id' => $order->id,
+            'driver_name' => 'Budi Santoso',
+            'vehicle_name' => 'Truk B 1234 XYZ',
+        ]);
         $this->assertDatabaseHas('system_notifications', [
             'event_key' => 'order-dispatch:'.$order->id,
             'category' => 'distribution',
@@ -143,8 +161,19 @@ class OutletWorkflowTest extends TestCase
             ->assertOk()
             ->assertSee('SURAT JALAN')
             ->assertSee('Budi Santoso')
+            ->assertSee('Truk B 1234 XYZ')
+            ->assertSee('PENERIMA')
             ->assertSee($outlet->name)
-            ->assertSee('size:A4');
+            ->assertSee('size:A4')
+            ->assertSee('ASAL GUDANG')
+            ->assertSee('DISIAPKAN OLEH')
+            ->assertSee('KENDARAAN')
+            ->assertSee('PENERIMA')
+            ->assertSee('KATEGORI')
+            ->assertSee('ORDER')
+            ->assertSee('KIRIM')
+            ->assertSee('TERIMA')
+            ->assertSee('Bahan uji');
         $this->assertDatabaseCount('outlet_stocks', 0);
 
         $this->post(route('warehouse.orders.dispatch', $order))
@@ -235,19 +264,52 @@ class OutletWorkflowTest extends TestCase
             'discrepancy' => 0,
         ]);
 
+        $this->actingAs($outletUser)
+            ->get(route('outlet.returns.create'))
+            ->assertOk()
+            ->assertSee('name="evidence"', false);
+
         $this->post(route('outlet.returns.store'), [
             'receipt_id' => $receipt->id,
             'items' => [$receiptItem->id => 1],
             'conditions' => [$receiptItem->id => 'packaging'],
             'reason' => 'Kemasan rusak, isi produk masih layak.',
+            'evidence' => UploadedFile::fake()->create('bukti.txt', 1, 'text/plain'),
+        ])->assertSessionHasErrors('evidence');
+        $this->assertDatabaseCount('outlet_returns', 0);
+
+        $this->post(route('outlet.returns.store'), [
+            'receipt_id' => $receipt->id,
+            'items' => [$receiptItem->id => 1],
+            'conditions' => [$receiptItem->id => 'packaging'],
+            'reason' => 'Kemasan rusak, isi produk masih layak.',
+            'evidence' => UploadedFile::fake()->image('bukti-besar.jpg')->size(5121),
+        ])->assertSessionHasErrors('evidence');
+        $this->assertDatabaseCount('outlet_returns', 0);
+
+        $this->post(route('outlet.returns.store'), [
+            'receipt_id' => $receipt->id,
+            'items' => [$receiptItem->id => 1],
+            'conditions' => [$receiptItem->id => 'packaging'],
+            'reason' => 'Kemasan rusak, isi produk masih layak.',
+            'evidence' => UploadedFile::fake()->image('bukti-retur.jpg'),
         ])->assertRedirect(route('outlet.returns.index'));
 
         $return = OutletReturn::with('items')->firstOrFail();
+        Storage::disk('local')->assertExists($return->evidence_path);
+        $this->actingAs($outletUser)
+            ->get(route('outlet.returns.index'))
+            ->assertSee(route('outlet.returns.evidence', $return), false);
+        $this->get(route('outlet.returns.evidence', $return))->assertOk();
         $this->assertDatabaseHas('system_notifications', [
             'event_key' => 'return-request:'.$return->id,
             'category' => 'return',
         ]);
         $returnItem = $return->items->firstOrFail();
+        $this->actingAs($logisticsHead)
+            ->get(route('warehouse.returns.index'))
+            ->assertSee(route('warehouse.returns.evidence', $return), false);
+        $this->get(route('warehouse.returns.evidence', $return))->assertOk();
         $this->actingAs($manager)
             ->patch(route('warehouse.returns.review', $return), [
                 'decision' => 'approve',
@@ -277,6 +339,10 @@ class OutletWorkflowTest extends TestCase
         $this->post(route('outlet.returns.dispatch', $return))
             ->assertSessionHasErrors('return');
 
+        $this->actingAs($admin)
+            ->get(route('warehouse.returns.index'))
+            ->assertSee(route('warehouse.returns.evidence', $return), false);
+        $this->get(route('warehouse.returns.evidence', $return))->assertOk();
         $this->actingAs($manager);
         $this->post(route('warehouse.returns.verify', $return), [
             'verified' => [$returnItem->id => 1],

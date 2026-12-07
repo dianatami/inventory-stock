@@ -11,7 +11,6 @@
     <div class="page-header">
         <div>
             <h1>Manajemen Pengguna</h1>
-            <p>Kelola akun, hak akses, dan status pengguna sistem.</p>
         </div>
 
         <a href="{{ route('users.create') }}" class="btn btn-primary">
@@ -107,7 +106,6 @@
         <div class="page-header">
             <div>
                 <h2>Daftar Pengguna</h2>
-                <p>Informasi akun yang terdaftar dalam sistem.</p>
             </div>
 
             <span class="badge">

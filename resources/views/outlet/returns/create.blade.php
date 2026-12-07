@@ -6,7 +6,7 @@
 @forelse ($receipts as $receipt)
 <section class="outlet-panel">
     <h2 style="font-size:18px">Penerimaan {{ $receipt->order->order_number }} · {{ $receipt->validated_at?->format('d/m/Y') }}</h2>
-    <form class="outlet-form" method="POST" action="{{ route('outlet.returns.store') }}">@csrf
+    <form class="outlet-form" method="POST" action="{{ route('outlet.returns.store') }}" enctype="multipart/form-data">@csrf
         <input type="hidden" name="receipt_id" value="{{ $receipt->id }}">
         <div class="outlet-table-wrap"><table class="outlet-table"><thead><tr><th>Produk</th><th>Tervalidasi diterima</th><th>Stok outlet tersedia</th><th>Jumlah retur</th><th>Kondisi</th><th>Catatan produk</th></tr></thead><tbody>
         @foreach ($receipt->items as $item)
@@ -37,6 +37,7 @@
         @endforeach
         </tbody></table></div>
         <div class="outlet-field"><label>Alasan retur *</label><textarea name="reason" rows="3" required>{{ old('reason') }}</textarea></div>
+        <div class="outlet-field"><label for="evidence">Foto bukti (JPG, JPEG, PNG, maksimal 5 MB)</label><input id="evidence" type="file" name="evidence" accept=".jpg,.jpeg,.png,image/jpeg,image/png"></div>
         <button type="submit" class="btn">Kirim Pengajuan Retur</button>
     </form>
 </section>

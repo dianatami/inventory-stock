@@ -7,8 +7,6 @@
 @section('content')
     <div class="section-panel form-panel">
         <h3>Edit Kategori</h3>
-        <p>Perbarui informasi kategori yang dipilih.</p>
-
         @if ($errors->any())
             <div class="alert-error">
                 @foreach ($errors->all() as $error)

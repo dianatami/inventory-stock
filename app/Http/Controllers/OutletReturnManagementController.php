@@ -10,6 +10,7 @@ use App\Services\LowStockNotificationService;
 use App\Services\SystemNotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class OutletReturnManagementController extends Controller
@@ -41,12 +42,26 @@ class OutletReturnManagementController extends Controller
         return view('warehouse.returns.index', compact('returns'));
     }
 
+    public function evidence(Request $request, OutletReturn $return)
+    {
+        if ($request->user()->role === 'User Outlet') {
+            abort_unless((int) $return->outlet_id === (int) $request->user()->outlet_id, 404);
+        } else {
+            abort_unless(in_array($request->user()->role, ['Manager', 'Admin Prolog', 'Kepala Logistik'], true), 403);
+        }
+
+        abort_unless($return->evidence_path, 404);
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($return->evidence_path), 404);
+
+        return $disk->response($return->evidence_path);
+    }
+
     public function review(
         Request $request,
         OutletReturn $return,
         SystemNotificationService $systemNotifications
-    )
-    {
+    ) {
         abort_unless(in_array($request->user()->role, ['Manager', 'Kepala Logistik'], true), 403);
         $validated = $request->validate([
             'decision' => ['required', 'in:approve,reject'],

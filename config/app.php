@@ -58,6 +58,8 @@ return [
 
     'asset_url' => env('ASSET_URL', '/'),
 
+    'warehouse_address' => env('WAREHOUSE_ADDRESS', 'Jl. Raya Binong No.64, Kec. Binong, Kabupaten Subang, Jawa Barat 41253'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

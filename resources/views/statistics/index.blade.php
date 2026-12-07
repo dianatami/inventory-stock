@@ -6,8 +6,7 @@
 @section('content')
 <div class="container">
     <div class="page-header">
-        <div><h1>Statistik Data</h1><p>Ringkasan persediaan, master data, dan pergerakan stok.</p></div>
-        <a href="{{ route('reports.stock') }}" class="btn btn-secondary">Laporan stok keseluruhan</a>
+        <div><h1>Statistik Data</h1></div>
     </div>
 
     <div class="stats-grid">

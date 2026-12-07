@@ -8,7 +8,6 @@
     <div class="page-header">
         <div>
             <h1>Laporan Stok Harian</h1>
-            <p>Ringkasan seluruh pergerakan stok pada tanggal yang dipilih.</p>
         </div>
         <a href="{{ route('reports.stock') }}" class="btn btn-secondary">Laporan Stok Keseluruhan</a>
     </div>

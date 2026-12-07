@@ -6,10 +6,9 @@
 
 @section('content')
     <div class="section-panel">
-        <div class="category-header">
+        <div class="page-header">
             <div>
-                <h3>Data Kategori</h3>
-                <p>Kelola kategori bahan dan produk inventori.</p>
+                <h3 style="font-size: 30px; font-weight: 700;" >Data Kategori</h3>
             </div>
 
             <a href="{{ route('categories.create') }}" class="btn-primary">

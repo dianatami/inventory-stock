@@ -17,8 +17,10 @@ use App\Models\WorkflowStatusHistory;
 use App\Services\SystemNotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 class OutletPortalController extends Controller
 {
@@ -175,8 +177,7 @@ class OutletPortalController extends Controller
         Request $request,
         OutletOrder $order,
         SystemNotificationService $systemNotifications
-    )
-    {
+    ) {
         $outlet = $this->outlet($request);
         $validated = $request->validate([
             'received' => ['required', 'array', 'min:1'],
@@ -325,90 +326,107 @@ class OutletPortalController extends Controller
             'item_notes' => ['nullable', 'array'],
             'item_notes.*' => ['nullable', 'string', 'max:1000'],
             'reason' => ['required', 'string', 'max:5000'],
+            'evidence' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
         ]);
 
-        $returnRequest = DB::transaction(function () use ($validated, $request, $outlet) {
-            Outlet::whereKey($outlet->id)->lockForUpdate()->firstOrFail();
-            $receipt = OutletReceipt::with('items.orderItem')
-                ->whereKey($validated['receipt_id'])
-                ->where('outlet_id', $outlet->id)
-                ->where('status', 'validated')
-                ->lockForUpdate()
-                ->firstOrFail();
+        $evidencePath = null;
+        if ($request->hasFile('evidence')) {
+            $evidencePath = $request->file('evidence')->store('return-evidence', 'local');
+            if (! $evidencePath) {
+                throw new RuntimeException('Foto bukti retur gagal disimpan.');
+            }
+        }
 
-            $items = [];
-            foreach ($validated['items'] as $receiptItemId => $quantity) {
-                $quantity = (int) ($quantity ?? 0);
-                if ($quantity === 0) {
-                    continue;
-                }
-
-                $receiptItem = $receipt->items->firstWhere('id', (int) $receiptItemId);
-                if (! $receiptItem) {
-                    throw ValidationException::withMessages([
-                        'items' => 'Produk retur tidak sesuai dengan penerimaan terpilih.',
-                    ]);
-                }
-                $condition = $validated['conditions'][$receiptItemId] ?? null;
-                if (! in_array($condition, ['damaged', 'expired', 'wrong_item', 'packaging', 'other'], true)) {
-                    throw ValidationException::withMessages([
-                        'conditions' => 'Pilih kondisi untuk setiap produk yang diretur.',
-                    ]);
-                }
-
-                $alreadyRequested = OutletReturnItem::where('product_id', $receiptItem->orderItem->product_id)
-                    ->whereHas('returnRequest', function ($query) use ($receipt) {
-                        $query->where('outlet_receipt_id', $receipt->id)
-                            ->whereIn('status', ['requested', 'approved', 'verified']);
-                    })
-                    ->sum('requested_quantity');
-                $available = OutletStock::where('outlet_id', $outlet->id)
-                    ->where('product_id', $receiptItem->orderItem->product_id)
+        $returnRequest = null;
+        try {
+            $returnRequest = DB::transaction(function () use ($validated, $request, $outlet, $evidencePath) {
+                Outlet::whereKey($outlet->id)->lockForUpdate()->firstOrFail();
+                $receipt = OutletReceipt::with('items.orderItem')
+                    ->whereKey($validated['receipt_id'])
+                    ->where('outlet_id', $outlet->id)
+                    ->where('status', 'validated')
                     ->lockForUpdate()
-                    ->value('quantity') ?? 0;
+                    ->firstOrFail();
 
-                if ($quantity + $alreadyRequested > $receiptItem->validated_quantity
-                    || $quantity > $available) {
+                $items = [];
+                foreach ($validated['items'] as $receiptItemId => $quantity) {
+                    $quantity = (int) ($quantity ?? 0);
+                    if ($quantity === 0) {
+                        continue;
+                    }
+
+                    $receiptItem = $receipt->items->firstWhere('id', (int) $receiptItemId);
+                    if (! $receiptItem) {
+                        throw ValidationException::withMessages([
+                            'items' => 'Produk retur tidak sesuai dengan penerimaan terpilih.',
+                        ]);
+                    }
+                    $condition = $validated['conditions'][$receiptItemId] ?? null;
+                    if (! in_array($condition, ['damaged', 'expired', 'wrong_item', 'packaging', 'other'], true)) {
+                        throw ValidationException::withMessages([
+                            'conditions' => 'Pilih kondisi untuk setiap produk yang diretur.',
+                        ]);
+                    }
+
+                    $alreadyRequested = OutletReturnItem::where('product_id', $receiptItem->orderItem->product_id)
+                        ->whereHas('returnRequest', function ($query) use ($receipt) {
+                            $query->where('outlet_receipt_id', $receipt->id)
+                                ->whereIn('status', ['requested', 'approved', 'verified']);
+                        })
+                        ->sum('requested_quantity');
+                    $available = OutletStock::where('outlet_id', $outlet->id)
+                        ->where('product_id', $receiptItem->orderItem->product_id)
+                        ->lockForUpdate()
+                        ->value('quantity') ?? 0;
+
+                    if ($quantity + $alreadyRequested > $receiptItem->validated_quantity
+                        || $quantity > $available) {
+                        throw ValidationException::withMessages([
+                            'items' => 'Jumlah retur melebihi barang diterima atau stok outlet yang tersedia.',
+                        ]);
+                    }
+
+                    $items[] = [
+                        'product_id' => $receiptItem->orderItem->product_id,
+                        'requested_quantity' => $quantity,
+                        'condition' => $condition,
+                        'notes' => $validated['item_notes'][$receiptItemId] ?? null,
+                    ];
+                }
+
+                if ($items === []) {
                     throw ValidationException::withMessages([
-                        'items' => 'Jumlah retur melebihi barang diterima atau stok outlet yang tersedia.',
+                        'items' => 'Isi jumlah produk yang akan diretur.',
                     ]);
                 }
 
-                $items[] = [
-                    'product_id' => $receiptItem->orderItem->product_id,
-                    'requested_quantity' => $quantity,
-                    'condition' => $condition,
-                    'notes' => $validated['item_notes'][$receiptItemId] ?? null,
-                ];
-            }
-
-            if ($items === []) {
-                throw ValidationException::withMessages([
-                    'items' => 'Isi jumlah produk yang akan diretur.',
+                $returnRequest = OutletReturn::create([
+                    'return_number' => 'RET-'.now()->format('Ymd').'-'.Str::upper(Str::random(6)),
+                    'outlet_order_id' => $receipt->outlet_order_id,
+                    'outlet_receipt_id' => $receipt->id,
+                    'outlet_id' => $outlet->id,
+                    'requested_by' => $request->user()->id,
+                    'status' => 'requested',
+                    'reason' => $validated['reason'],
+                    'evidence_path' => $evidencePath,
                 ]);
+                $returnRequest->items()->createMany($items);
+                WorkflowStatusHistory::record(
+                    $returnRequest,
+                    null,
+                    'requested',
+                    $request->user()->id,
+                    $validated['reason'],
+                    collect($items)->sum('requested_quantity')
+                );
+
+                return $returnRequest;
+            });
+        } finally {
+            if ($returnRequest === null && $evidencePath !== null) {
+                Storage::disk('local')->delete($evidencePath);
             }
-
-            $returnRequest = OutletReturn::create([
-                'return_number' => 'RET-'.now()->format('Ymd').'-'.Str::upper(Str::random(6)),
-                'outlet_order_id' => $receipt->outlet_order_id,
-                'outlet_receipt_id' => $receipt->id,
-                'outlet_id' => $outlet->id,
-                'requested_by' => $request->user()->id,
-                'status' => 'requested',
-                'reason' => $validated['reason'],
-            ]);
-            $returnRequest->items()->createMany($items);
-            WorkflowStatusHistory::record(
-                $returnRequest,
-                null,
-                'requested',
-                $request->user()->id,
-                $validated['reason'],
-                collect($items)->sum('requested_quantity')
-            );
-
-            return $returnRequest;
-        });
+        }
 
         $systemNotifications->record(
             'return-request:'.$returnRequest->id,
@@ -429,8 +447,7 @@ class OutletPortalController extends Controller
         Request $request,
         OutletReturn $return,
         SystemNotificationService $systemNotifications
-    )
-    {
+    ) {
         $outlet = $this->outlet($request);
 
         DB::transaction(function () use ($request, $return, $outlet) {

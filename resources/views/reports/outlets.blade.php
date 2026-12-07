@@ -33,7 +33,6 @@
         <div class="outlet-report-section-heading">
             <div>
                 <h2>Rincian Stok per Outlet</h2>
-                <p>Data berdasarkan stok outlet yang tersimpan saat ini.</p>
             </div>
             <span class="outlet-report-count">{{ number_format($outlets->total(), 0, ',', '.') }} outlet</span>
         </div>

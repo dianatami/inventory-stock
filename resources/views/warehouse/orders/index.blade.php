@@ -13,7 +13,7 @@
             'completed' => 'Selesai',
         ];
     @endphp
-    <div class="page-header"><div><h1>Pesanan Outlet</h1><p>Admin Prolog menyetujui pesanan, kemudian Kepala Logistik menyiapkan distribusi.</p></div></div>
+    <div class="page-header"><div><h1>Pesanan Outlet</h1></div></div>
     @if ($errors->any())<div class="alert alert-danger"><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
     <div class="card" style="margin-bottom:18px"><form method="GET" action="{{ route('warehouse.orders.index') }}" class="user-filter-grid">
         <div class="form-group"><label>Status</label><select name="status"><option value="">Semua status</option>@foreach ($orderStatusLabels as $status => $label)<option value="{{ $status }}" @selected(request('status') === $status)>{{ $label }}</option>@endforeach</select></div>
@@ -39,6 +39,7 @@
             @elseif ($order->status === 'approved' && auth()->user()->role === 'Kepala Logistik')
                 <form method="POST" action="{{ route('warehouse.orders.dispatch', $order) }}" style="margin-top:16px">@csrf
                     <div class="form-group"><label for="driver_name_{{ $order->id }}">Nama sopir (opsional)</label><input id="driver_name_{{ $order->id }}" name="driver_name" type="text" maxlength="255" value="{{ old('driver_name') }}"></div>
+                    <div class="form-group"><label for="vehicle_name_{{ $order->id }}">Kendaraan (opsional)</label><input id="vehicle_name_{{ $order->id }}" name="vehicle_name" type="text" maxlength="255" placeholder="Jenis atau nomor kendaraan" value="{{ old('vehicle_name') }}"></div>
                     <button class="btn btn-primary" onclick="return confirm('Kirim barang? Stok gudang akan berkurang dan distribusi akan dicatat.')">Kirim Barang & Catat Mutasi</button>
                 </form>
             @elseif (in_array($order->status, ['dispatched', 'receipt_submitted', 'completed'], true))

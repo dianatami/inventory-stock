@@ -6,7 +6,6 @@
 <div class="page-header">
     <div>
         <h1>Tambah Supplier</h1>
-        <p>Masukkan informasi pemasok bahan baku restoran.</p>
     </div>
 
     <a href="{{ route('suppliers.index') }}" class="btn btn-secondary">
