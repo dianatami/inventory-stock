@@ -1934,6 +1934,20 @@ table.table td small {
     color: #fff !important;
 }
 
+nav[role="navigation"][aria-label="Pagination Navigation"] a,
+nav[role="navigation"][aria-label="Pagination Navigation"] [aria-current="page"] > span,
+nav[role="navigation"][aria-label="Pagination Navigation"] [aria-disabled="true"] > span {
+    box-sizing: border-box;
+    display: inline-flex;
+    min-width: 36px;
+    height: 36px;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    font-size: 13px;
+    line-height: 1;
+}
+
 .empty-state {
     background: #fffdf8 !important;
     color: var(--text-muted);

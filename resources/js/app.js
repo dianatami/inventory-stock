@@ -507,7 +507,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const acknowledgeButton = dialog.querySelector('[data-stock-alert-acknowledge]');
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
     const alerts = new Map();
+    const alertOnCenterOpen = dialog.dataset.alertOnCenterOpen === 'true';
     let alarmStopped = false;
+    let initialPoll = true;
     let loading = false;
 
     const renderAlerts = () => {
@@ -554,7 +556,10 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             if (!response.ok) throw new Error('Peringatan stok gagal dimuat.');
             const payload = await response.json();
-            const newAlerts = payload.items.filter((alert) => {
+            const displayedAlerts = alertOnCenterOpen && initialPoll
+                ? payload.active_items
+                : payload.items;
+            const newAlerts = displayedAlerts.filter((alert) => {
                 const currentAlert = alerts.get(alert.id);
                 return !currentAlert
                     || currentAlert.severity !== alert.severity
@@ -569,10 +574,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     alerts.set(id, currentAlert);
                 }
             });
-            payload.items.forEach((alert) => alerts.set(alert.id, alert));
+            displayedAlerts.forEach((alert) => alerts.set(alert.id, alert));
 
             if (alerts.size > 0) renderAlerts();
-            if (newAlerts.length > 0) {
+            if (newAlerts.length > 0
+                || (alertOnCenterOpen && initialPoll && payload.active_items.length > 0)) {
                 if (!dialog.open) {
                     dialog.showModal();
                     alarmStopped = false;
@@ -584,6 +590,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 stopAlarm();
                 dialog.close();
             }
+            initialPoll = false;
         } catch (error) {
             status.textContent = error.message || 'Peringatan stok tidak dapat dimuat.';
             console.error('Polling peringatan stok gagal.', error);

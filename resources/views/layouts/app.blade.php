@@ -268,6 +268,7 @@
         <dialog class="stock-alert-modal" data-stock-alert-modal
                 data-feed="{{ route('notifications.stock-alerts') }}"
                 data-read-url-template="{{ route('notifications.read', ['notification' => '__ID__']) }}"
+                data-alert-on-center-open="{{ request()->routeIs('notifications.low-stock') ? 'true' : 'false' }}"
                 aria-labelledby="stock-alert-title" aria-describedby="stock-alert-description">
             <div class="stock-alert-modal-content">
                 <h2 id="stock-alert-title">PERINGATAN! STOK BARANG MENIPIS</h2>

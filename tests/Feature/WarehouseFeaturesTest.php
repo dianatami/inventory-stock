@@ -216,6 +216,7 @@ class WarehouseFeaturesTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertSee('data-stock-alert-modal', false)
+            ->assertSee('data-alert-on-center-open="false"', false)
             ->assertSee('PERINGATAN! STOK BARANG MENIPIS')
             ->assertSee('sounds/stock-alert.wav');
 
@@ -240,10 +241,12 @@ class WarehouseFeaturesTest extends TestCase
         $this->getJson(route('notifications.stock-alerts'))
             ->assertOk()
             ->assertJsonCount(1, 'items')
-            ->assertJsonPath('items.0.name', 'Minyak Goreng');
+            ->assertJsonPath('items.0.name', 'Minyak Goreng')
+            ->assertJsonCount(2, 'active_items');
 
         $this->get(route('notifications.low-stock'))
             ->assertOk()
+            ->assertSee('data-alert-on-center-open="true"', false)
             ->assertSee('Beras')
             ->assertSee('Minyak Goreng');
 
