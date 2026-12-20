@@ -54,13 +54,16 @@ Route::get('/home', function (\Illuminate\Http\Request $request) {
 
 Route::middleware(['auth', 'role:Manager,Admin Prolog,Kepala Logistik'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
-    Route::resource('categories', CategoryController::class)->except(['show']);
     Route::get('/reports/stock', [StockReportController::class, 'index'])
         ->name('reports.stock');
     Route::get('/settings', [SettingsController::class, 'index'])
         ->name('settings.index');
     Route::put('/settings/profile', [SettingsController::class, 'updateProfile'])
         ->name('settings.profile.update');
+});
+
+Route::middleware(['auth', 'role:Manager,Admin Prolog'])->group(function () {
+    Route::resource('categories', CategoryController::class)->except(['show']);
 });
 
 Route::middleware(['auth', 'role:Manager,Admin Prolog'])->group(function () {
@@ -101,7 +104,7 @@ Route::middleware(['auth', 'role:Manager'])->group(function () {
     )->name('users.toggle-status');
 });
 
-Route::middleware(['auth', 'role:Manager,Admin Prolog,Kepala Logistik'])->group(function () {
+Route::middleware(['auth', 'role:Manager,Admin Prolog'])->group(function () {
     Route::resource('suppliers', SupplierController::class)->except(['show']);
     Route::resource('products', ProductController::class)->except(['show']);
 });

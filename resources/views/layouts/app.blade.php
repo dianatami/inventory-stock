@@ -66,14 +66,13 @@
                     <span><svg class="nav-icon" aria-hidden="true"><use href="#icon-dashboard"/></svg></span> Dashboard
                 </a>
 
-                <p class="nav-heading">MASTER DATA</p>
+                @if (in_array(auth()->user()->role, ['Manager', 'Admin Prolog'], true))
+                    <p class="nav-heading">MASTER DATA</p>
 
-                <a href="{{ route('categories.index') }}"
-                   class="nav-link {{ request()->routeIs('categories.*') ? 'active' : '' }}">
-                    <span><svg class="nav-icon" aria-hidden="true"><use href="#icon-layers"/></svg></span> Kategori
-                </a>
-
-                @if (in_array(auth()->user()->role, ['Manager', 'Admin Prolog', 'Kepala Logistik'], true))
+                    <a href="{{ route('categories.index') }}"
+                       class="nav-link {{ request()->routeIs('categories.*') ? 'active' : '' }}">
+                        <span><svg class="nav-icon" aria-hidden="true"><use href="#icon-layers"/></svg></span> Kategori
+                    </a>
                     <a href="{{ route('suppliers.index') }}"
                        class="nav-link {{ request()->routeIs('suppliers.*') ? 'active' : '' }}">
                         <span><svg class="nav-icon" aria-hidden="true"><use href="#icon-truck"/></svg></span> Supplier

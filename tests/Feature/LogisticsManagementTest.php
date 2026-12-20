@@ -17,7 +17,7 @@ class LogisticsManagementTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_logistics_head_has_requested_master_data_and_stock_access_only(): void
+    public function test_logistics_head_has_stock_access_but_no_master_data_access(): void
     {
         $head = User::factory()->create([
             'role' => 'Kepala Logistik',
@@ -25,11 +25,16 @@ class LogisticsManagementTest extends TestCase
         ]);
 
         $this->actingAs($head)
-            ->get(route('categories.index'))->assertOk();
-        $this->get(route('suppliers.index'))->assertOk();
-        $this->get(route('products.index'))->assertOk();
+            ->get(route('categories.index'))->assertForbidden();
+        $this->get(route('suppliers.index'))->assertForbidden();
+        $this->get(route('products.index'))->assertForbidden();
         $this->get(route('stock-in.index'))->assertOk();
         $this->get(route('stock-out.index'))->assertOk();
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertDontSee(route('categories.index'))
+            ->assertDontSee(route('suppliers.index'))
+            ->assertDontSee(route('products.index'));
         $this->get('/stock-adjustments')->assertNotFound();
         $this->get(route('reports.stock'))->assertOk();
         $this->get(route('reports.outlets'))->assertOk();
