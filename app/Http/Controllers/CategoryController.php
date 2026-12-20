@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Category;
+use App\Services\MasterDataActivityLogger;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class CategoryController extends Controller
@@ -32,14 +34,22 @@ class CategoryController extends Controller
         return view('categories.create');
     }
 
-    public function store(Request $request)
+    public function store(Request $request, MasterDataActivityLogger $activities)
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255', 'unique:categories,name'],
             'description' => ['nullable', 'string'],
         ]);
 
-        Category::create($validated);
+        DB::transaction(function () use ($validated, $activities) {
+            $category = Category::create($validated);
+            $activities->record(
+                $category,
+                'category',
+                'created',
+                $activities->snapshotChanges($category->getAttributes())
+            );
+        });
 
         return redirect()
             ->route('categories.index')
@@ -51,7 +61,11 @@ class CategoryController extends Controller
         return view('categories.edit', compact('category'));
     }
 
-    public function update(Request $request, Category $category)
+    public function update(
+        Request $request,
+        Category $category,
+        MasterDataActivityLogger $activities
+    )
     {
         $validated = $request->validate([
             'name' => [
@@ -63,14 +77,22 @@ class CategoryController extends Controller
             'description' => ['nullable', 'string'],
         ]);
 
-        $category->update($validated);
+        DB::transaction(function () use ($category, $validated, $activities) {
+            $before = $category->getAttributes();
+            $category->update($validated);
+            $changes = $activities->diff($before, $category->getAttributes());
+
+            if ($changes !== []) {
+                $activities->record($category, 'category', 'updated', $changes);
+            }
+        });
 
         return redirect()
             ->route('categories.index')
             ->with('success', 'Kategori berhasil diperbarui.');
     }
 
-    public function destroy(Category $category)
+    public function destroy(Category $category, MasterDataActivityLogger $activities)
     {
         if ($category->products()->exists()) {
             return redirect()
@@ -78,7 +100,16 @@ class CategoryController extends Controller
                 ->with('error', 'Kategori tidak bisa dihapus karena masih digunakan oleh produk.');
         }
 
-        $category->delete();
+        DB::transaction(function () use ($category, $activities) {
+            $attributes = $category->getAttributes();
+            $category->delete();
+            $activities->record(
+                $category,
+                'category',
+                'deleted',
+                $activities->snapshotChanges($attributes, true)
+            );
+        });
 
         return redirect()
             ->route('categories.index')

@@ -5,6 +5,7 @@ use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LogisticsRequestController;
 use App\Http\Controllers\LowStockController;
+use App\Http\Controllers\MasterDataActivityController;
 use App\Http\Controllers\OrderManagementController;
 use App\Http\Controllers\OutletController;
 use App\Http\Controllers\OutletOrderRecapController;
@@ -64,6 +65,8 @@ Route::middleware(['auth', 'role:Manager,Admin Prolog,Kepala Logistik'])->group(
 
 Route::middleware(['auth', 'role:Manager,Admin Prolog'])->group(function () {
     Route::resource('categories', CategoryController::class)->except(['show']);
+    Route::get('/master-data-activities', [MasterDataActivityController::class, 'index'])
+        ->name('master-data-activities.index');
 });
 
 Route::middleware(['auth', 'role:Manager,Admin Prolog'])->group(function () {

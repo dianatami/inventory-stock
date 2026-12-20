@@ -81,6 +81,10 @@
                        class="nav-link {{ request()->routeIs('products.*') ? 'active' : '' }}">
                         <span><svg class="nav-icon" aria-hidden="true"><use href="#icon-package"/></svg></span> Produk
                     </a>
+                    <a href="{{ route('master-data-activities.index') }}"
+                       class="nav-link {{ request()->routeIs('master-data-activities.*') ? 'active' : '' }}">
+                        <span><svg class="nav-icon" aria-hidden="true"><use href="#icon-clock"/></svg></span> Riwayat Aktivitas
+                    </a>
                 @endif
 
                 @if (in_array(auth()->user()->role, ['Manager', 'Admin Prolog', 'Kepala Logistik'], true))

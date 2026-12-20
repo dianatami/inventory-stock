@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\StockTransaction;
 use App\Models\Supplier;
 use App\Services\LowStockNotificationService;
+use App\Services\MasterDataActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -65,7 +66,11 @@ class ProductController extends Controller
         ));
     }
 
-    public function store(Request $request, LowStockNotificationService $notifications)
+    public function store(
+        Request $request,
+        LowStockNotificationService $notifications,
+        MasterDataActivityLogger $activities
+    )
     {
         $validated = $request->validate([
             'code' => [
@@ -84,9 +89,15 @@ class ProductController extends Controller
             'is_active' => 'required|boolean',
         ]);
 
-        DB::transaction(function () use ($validated, $request) {
+        DB::transaction(function () use ($validated, $request, $activities) {
             $product = Product::create($validated);
             $initialStock = (int) $validated['stock'];
+            $activities->record(
+                $product,
+                'product',
+                'created',
+                $activities->snapshotChanges($product->getAttributes())
+            );
 
             if ($initialStock > 0) {
                 StockTransaction::create([
@@ -125,7 +136,8 @@ class ProductController extends Controller
     public function update(
         Request $request,
         Product $product,
-        LowStockNotificationService $notifications
+        LowStockNotificationService $notifications,
+        MasterDataActivityLogger $activities
     ) {
         $validated = $request->validate([
             'code' => [
@@ -144,7 +156,15 @@ class ProductController extends Controller
             'is_active' => 'required|boolean',
         ]);
 
-        $product->update($validated);
+        DB::transaction(function () use ($product, $validated, $activities) {
+            $before = $product->getAttributes();
+            $product->update($validated);
+            $changes = $activities->diff($before, $product->getAttributes());
+
+            if ($changes !== []) {
+                $activities->record($product, 'product', 'updated', $changes);
+            }
+        });
         $notifications->sync();
 
         return redirect()
@@ -152,7 +172,7 @@ class ProductController extends Controller
             ->with('success', 'Produk berhasil diperbarui.');
     }
 
-    public function destroy(Product $product)
+    public function destroy(Product $product, MasterDataActivityLogger $activities)
     {
         if (
             $product->stockTransactions()->exists() ||
@@ -166,7 +186,16 @@ class ProductController extends Controller
                 );
         }
 
-        $product->delete();
+        DB::transaction(function () use ($product, $activities) {
+            $attributes = $product->getAttributes();
+            $product->delete();
+            $activities->record(
+                $product,
+                'product',
+                'deleted',
+                $activities->snapshotChanges($attributes, true)
+            );
+        });
 
         return redirect()
             ->route('products.index')
