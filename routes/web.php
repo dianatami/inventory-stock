@@ -15,7 +15,6 @@ use App\Http\Controllers\OutletReturnManagementController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\StatisticsController;
-use App\Http\Controllers\StockMutationController;
 use App\Http\Controllers\StockReportController;
 use App\Http\Controllers\StockTransactionController;
 use App\Http\Controllers\SupplierController;
@@ -174,7 +173,7 @@ Route::middleware(['auth', 'role:Manager,Admin Prolog,Kepala Logistik'])->group(
     Route::post('/stock-out', [StockTransactionController::class, 'storeStockOut'])
         ->name('stock-out.store');
 
-    Route::get('/stock-mutations', [StockMutationController::class, 'index'])
+    Route::get('/stock-mutations', [OrderManagementController::class, 'distributions'])
         ->name('stock-mutations.index');
 });
 

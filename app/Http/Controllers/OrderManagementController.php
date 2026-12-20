@@ -60,7 +60,38 @@ class OrderManagementController extends Controller
         }
         $distributions = $query->paginate(15)->withQueryString();
 
-        return view('warehouse.distributions.index', compact('distributions'));
+        $mutationQuery = StockMutation::with(['product', 'user', 'outletOrderItem.order']);
+        if ($request->filled('search')) {
+            $search = $request->string('search')->toString();
+            $mutationQuery->where(function ($builder) use ($search) {
+                $builder->where('from_location', 'like', "%{$search}%")
+                    ->orWhere('to_location', 'like', "%{$search}%")
+                    ->orWhereHas('product', function ($productQuery) use ($search) {
+                        $productQuery->where('name', 'like', "%{$search}%")
+                            ->orWhere('code', 'like', "%{$search}%");
+                    });
+            });
+        }
+        if ($request->filled('start_date')) {
+            $mutationQuery->whereDate('mutation_date', '>=', $request->input('start_date'));
+        }
+        if ($request->filled('end_date')) {
+            $mutationQuery->whereDate('mutation_date', '<=', $request->input('end_date'));
+        }
+
+        $totalMutations = StockMutation::count();
+        $totalQuantity = StockMutation::sum('quantity');
+        $mutations = $mutationQuery->latest('mutation_date')
+            ->latest('id')
+            ->paginate(10, ['*'], 'mutation_page')
+            ->withQueryString();
+
+        return view('warehouse.distributions.index', compact(
+            'distributions',
+            'mutations',
+            'totalMutations',
+            'totalQuantity'
+        ));
     }
 
     public function waybill(OutletOrder $order)
@@ -82,8 +113,7 @@ class OrderManagementController extends Controller
         Request $request,
         OutletOrder $order,
         SystemNotificationService $systemNotifications
-    )
-    {
+    ) {
         $validated = $request->validate([
             'decision' => ['required', 'in:approve,reject'],
             'approved' => ['sometimes', 'array'],
@@ -315,8 +345,7 @@ class OrderManagementController extends Controller
         Request $request,
         OutletReceipt $receipt,
         SystemNotificationService $systemNotifications
-    )
-    {
+    ) {
         $validated = $request->validate([
             'validated' => ['required', 'array'],
             'validated.*' => ['required', 'integer', 'min:0', 'max:4294967295'],

@@ -108,14 +108,10 @@
                     @endif
 
                     <a href="{{ route('distributions.index') }}"
-                       class="nav-link {{ request()->routeIs('distributions.*') ? 'active' : '' }}">
+                       class="nav-link {{ request()->routeIs('distributions.*', 'stock-mutations.*') ? 'active' : '' }}">
                             <span><svg class="nav-icon" aria-hidden="true"><use href="#icon-truck"/></svg></span> Distribusi Barang
                     </a>
 
-                        <a href="{{ route('stock-mutations.index') }}"
-                           class="nav-link {{ request()->routeIs('stock-mutations.*') ? 'active' : '' }}">
-                            <span><svg class="nav-icon" aria-hidden="true"><use href="#icon-arrows-left-right"/></svg></span> Riwayat Distribusi
-                        </a>
                     @if (in_array(auth()->user()->role, ['Manager', 'Admin Prolog', 'Kepala Logistik'], true))
                         <a href="{{ route('warehouse.receipts.index') }}"
                            class="nav-link {{ request()->routeIs('warehouse.receipts.*') ? 'active' : '' }}">
