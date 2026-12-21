@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Category;
-use App\Models\LowStockNotification;
+use App\Models\Outlet;
 use App\Models\OutletOrder;
 use App\Models\OutletReceipt;
 use App\Models\OutletReturn;
@@ -34,10 +34,17 @@ class DashboardController extends Controller
             'suppliers' => Supplier::count(),
             'users' => User::count(),
             'categories' => Category::count(),
+            'active_outlets' => Outlet::where('is_active', true)->count(),
             'pending_orders' => in_array($role, ['Manager', 'Admin Prolog'], true)
                 ? OutletOrder::where('status', 'requested')->count()
                 : 0,
             'dispatched_orders' => in_array($role, ['Manager', 'Admin Prolog'], true)
+                ? OutletOrder::where('status', 'dispatched')->count()
+                : 0,
+            'total_distributions' => in_array($role, ['Manager', 'Kepala Logistik'], true)
+                ? OutletOrder::whereNotNull('dispatched_at')->count()
+                : 0,
+            'in_transit_distributions' => in_array($role, ['Manager', 'Kepala Logistik'], true)
                 ? OutletOrder::where('status', 'dispatched')->count()
                 : 0,
             'pending_receipts' => in_array($role, ['Manager', 'Admin Prolog'], true)
@@ -68,65 +75,105 @@ class DashboardController extends Controller
                     .'SUM(CASE WHEN type = ? THEN 1 ELSE 0 END) as outgoing',
                     ['in', 'out']
                 )->first();
+                $distributions = in_array(auth()->user()->role, ['Manager', 'Kepala Logistik'], true)
+                    ? OutletOrder::whereNotNull('dispatched_at')
+                        ->whereBetween('dispatched_at', [$month->copy(), $month->copy()->endOfMonth()])
+                        ->count()
+                    : 0;
 
                 return [
                     'label' => $month->locale('id')->translatedFormat('M'),
                     'incoming' => (int) ($counts->incoming ?? 0),
                     'outgoing' => (int) ($counts->outgoing ?? 0),
+                    'distributions' => $distributions,
                 ];
             });
 
         $chartMax = max(1, $monthlyTransactions->max(
-            fn (array $month) => max($month['incoming'], $month['outgoing'])
+            fn (array $month) => max($month['incoming'], $month['outgoing'], $month['distributions'])
         ));
 
-        $recentStockIn = StockTransaction::with(['product', 'user'])
-            ->where('type', 'in')
+        $recentStockTransactions = StockTransaction::with('product')
+            ->whereIn('type', ['in', 'out'])
             ->latest('transaction_date')
             ->latest('id')
-            ->limit(6)
+            ->limit(3)
             ->get();
 
         $lowStockProducts = Product::with('category')
             ->where('is_active', true)
             ->whereColumn('stock', '<=', 'minimum_stock')
             ->orderBy('stock')
-            ->limit(8)
-            ->get();
-        $activeNotifications = LowStockNotification::with('product')
-            ->whereNull('resolved_at')
-            ->latest('notified_at')
-            ->limit(8)
+            ->limit(3)
             ->get();
         $newOrders = $role === 'Admin Prolog'
             ? OutletOrder::with('outlet', 'items.product')
                 ->where('status', 'requested')
                 ->latest()
-                ->limit(5)
+                ->limit(3)
                 ->get()
             : collect();
         $newOrdersCount = $role === 'Admin Prolog'
             ? OutletOrder::where('status', 'requested')->count()
             : 0;
         $recentReturns = in_array($role, ['Manager', 'Kepala Logistik'], true)
-            ? OutletReturn::with('outlet', 'items')
-                ->whereIn('status', ['requested', 'approved', 'dispatched'])
+            ? OutletReturn::with('outlet')
                 ->latest()
-                ->limit(6)
+                ->limit(3)
                 ->get()
             : collect();
+        $recentDistributions = in_array($role, ['Manager', 'Kepala Logistik'], true)
+            ? OutletOrder::with('outlet')
+                ->whereIn('status', ['dispatched', 'receipt_submitted', 'completed'])
+                ->latest('dispatched_at')
+                ->limit(3)
+                ->get()
+            : collect();
+        $recentActivities = collect();
+        foreach ($recentStockTransactions as $transaction) {
+            $recentActivities->push([
+                'title' => $transaction->type === 'in' ? 'Barang masuk' : 'Barang keluar',
+                'detail' => ($transaction->product?->name ?? 'Produk')
+                    .' · '.number_format($transaction->quantity, 0, ',', '.')
+                    .' '.($transaction->product?->unit ?? ''),
+                'date' => $transaction->transaction_date,
+                'url' => route($transaction->type === 'in' ? 'stock-in.index' : 'stock-out.index'),
+            ]);
+        }
+        foreach ($recentDistributions as $distribution) {
+            $recentActivities->push([
+                'title' => $distribution->status === 'completed' ? 'Distribusi selesai' : 'Distribusi berjalan',
+                'detail' => $distribution->order_number.' · '.($distribution->outlet?->name ?? 'Outlet'),
+                'date' => $distribution->dispatched_at ?? $distribution->updated_at,
+                'url' => route('distributions.index'),
+            ]);
+        }
+        foreach ($recentReturns as $return) {
+            $recentActivities->push([
+                'title' => match ($return->status) {
+                    'verified' => 'Retur diverifikasi',
+                    'approved', 'dispatched' => 'Retur diproses',
+                    'rejected' => 'Retur ditolak',
+                    default => 'Retur diajukan',
+                },
+                'detail' => $return->return_number.' · '.($return->outlet?->name ?? 'Outlet'),
+                'date' => $return->updated_at,
+                'url' => route('warehouse.returns.index'),
+            ]);
+        }
+        $recentActivities = $recentActivities->sortByDesc('date')->take(3)->values();
 
         return view('dashboard', compact(
             'role',
             'metrics',
             'monthlyTransactions',
             'chartMax',
-            'recentStockIn',
             'lowStockProducts',
-            'activeNotifications',
             'newOrders',
             'newOrdersCount',
-            'recentReturns'
+            'recentReturns',
+            'recentDistributions',
+            'recentActivities'
         ));
     }
 }

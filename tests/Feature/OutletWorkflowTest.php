@@ -7,6 +7,7 @@ use App\Models\Outlet;
 use App\Models\OutletOrder;
 use App\Models\OutletReceipt;
 use App\Models\OutletReturn;
+use App\Models\OutletStock;
 use App\Models\Product;
 use App\Models\SystemNotification;
 use App\Models\User;
@@ -37,7 +38,11 @@ class OutletWorkflowTest extends TestCase
         $this->actingAs($outletUser)
             ->get(route('outlet.dashboard'))
             ->assertOk()
-            ->assertSee($outlet->name);
+            ->assertSee($outlet->name)
+            ->assertSee('RINGKASAN OPERASIONAL OUTLET')
+            ->assertSee('Kondisi Persediaan Outlet')
+            ->assertSee('Status Pemesanan')
+            ->assertSee('Aktivitas Terbaru Outlet');
 
         $this->actingAs($outletUser)
             ->post(route('outlet.orders.store'), [
@@ -375,6 +380,44 @@ class OutletWorkflowTest extends TestCase
             'product_id' => $product->id,
             'quantity' => 1,
         ]);
+    }
+
+    public function test_outlet_dashboard_only_summarizes_the_signed_in_outlet_stock(): void
+    {
+        [, $outletUser, $outlet, $product] = $this->makeInventory();
+        OutletStock::create([
+            'outlet_id' => $outlet->id,
+            'product_id' => $product->id,
+            'quantity' => 1,
+        ]);
+
+        $otherOutlet = Outlet::create([
+            'code' => 'OTHER-OUTLET',
+            'name' => 'Outlet Lain',
+            'is_active' => true,
+        ]);
+        $otherProduct = Product::create([
+            'code' => 'OTHER-PRODUCT',
+            'name' => 'Produk Outlet Lain',
+            'category_id' => $product->category_id,
+            'unit' => 'pcs',
+            'stock' => 20,
+            'minimum_stock' => 5,
+            'is_active' => true,
+        ]);
+        OutletStock::create([
+            'outlet_id' => $otherOutlet->id,
+            'product_id' => $otherProduct->id,
+            'quantity' => 0,
+        ]);
+
+        $this->actingAs($outletUser)
+            ->get(route('outlet.dashboard'))
+            ->assertOk()
+            ->assertSee('Produk Uji')
+            ->assertDontSee('Produk Outlet Lain')
+            ->assertSee('Total Stok Outlet')
+            ->assertSee('Unit tersedia');
     }
 
     public function test_rejected_orders_and_overstock_requests_do_not_change_warehouse_stock(): void

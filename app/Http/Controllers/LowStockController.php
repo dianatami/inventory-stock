@@ -37,9 +37,7 @@ class LowStockController extends Controller
             } elseif ($request->input('status') === 'active') {
                 $stockQuery->whereNull('resolved_at');
             }
-            if ($category === 'stock_critical') {
-                $stockQuery->whereIn('severity', ['critical', 'out']);
-            } elseif ($category === 'stock_low') {
+            if ($category === 'stock_low') {
                 $stockQuery->where('severity', 'low');
             } elseif (in_array($category, ['purchase_order', 'distribution', 'return'], true)) {
                 $stockQuery->whereRaw('1 = 0');
@@ -183,6 +181,26 @@ class LowStockController extends Controller
             'severity' => $notification->severity,
             'notified_at' => $notification->notified_at->timestamp,
         ];
+        $displayedAlerts = collect($request->session()->get('stock_alerts.displayed_alerts', []));
+        $alertSignature = fn (LowStockNotification $notification) => implode(':', [
+            $notification->id,
+            $notification->severity,
+            $notification->notified_at->timestamp,
+        ]);
+        $popupItems = $activeNotifications
+            ->reject(fn (LowStockNotification $notification) => $displayedAlerts->contains($alertSignature($notification)))
+            ->map($formatAlert)
+            ->values();
+        if ($popupItems->isNotEmpty()) {
+            $request->session()->put(
+                'stock_alerts.displayed_alerts',
+                $displayedAlerts->merge($popupItems->map(fn (array $alert) => implode(':', [
+                    $alert['id'],
+                    $alert['severity'],
+                    $alert['notified_at'],
+                ])))->unique()->values()->all()
+            );
+        }
         $items = $activeNotifications
             ->whereNull('read_at')
             ->map($formatAlert)
@@ -191,6 +209,7 @@ class LowStockController extends Controller
         return response()->json([
             'items' => $items,
             'active_items' => $activeNotifications->map($formatAlert)->values(),
+            'popup_items' => $popupItems,
         ]);
     }
 

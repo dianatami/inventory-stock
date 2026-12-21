@@ -216,7 +216,7 @@ class WarehouseFeaturesTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertSee('data-stock-alert-modal', false)
-            ->assertSee('data-alert-on-center-open="false"', false)
+            ->assertSee('notifications/stock-alerts')
             ->assertSee('PERINGATAN! STOK BARANG MENIPIS')
             ->assertSee('sounds/stock-alert.wav');
 
@@ -246,7 +246,6 @@ class WarehouseFeaturesTest extends TestCase
 
         $this->get(route('notifications.low-stock'))
             ->assertOk()
-            ->assertSee('data-alert-on-center-open="true"', false)
             ->assertSee('Beras')
             ->assertSee('Minyak Goreng');
 
@@ -271,6 +270,80 @@ class WarehouseFeaturesTest extends TestCase
         $this->actingAs($manager)
             ->getJson(route('notifications.stock-alerts'))
             ->assertForbidden();
+    }
+
+    public function test_stock_alert_popup_is_once_per_session_and_returns_after_a_new_login(): void
+    {
+        [, $product] = $this->createManagerAndProduct(4);
+        $head = User::factory()->create([
+            'username' => 'stock-alert-session-head',
+            'role' => 'Kepala Logistik',
+            'is_active' => true,
+            'password' => Hash::make('Password123!'),
+        ]);
+
+        $this->actingAs($head)
+            ->getJson(route('notifications.stock-alerts'))
+            ->assertOk()
+            ->assertJsonCount(1, 'popup_items');
+
+        $this->getJson(route('notifications.stock-alerts'))
+            ->assertOk()
+            ->assertJsonCount(0, 'popup_items')
+            ->assertJsonCount(1, 'active_items');
+
+        $product->update(['stock' => 2]);
+        $this->getJson(route('notifications.stock-alerts'))
+            ->assertOk()
+            ->assertJsonCount(1, 'popup_items')
+            ->assertJsonPath('popup_items.0.severity', 'critical');
+
+        $notification = \App\Models\LowStockNotification::where('product_id', $product->id)->firstOrFail();
+        $this->patch(route('notifications.read', $notification))->assertNoContent();
+        $this->assertNotNull($notification->fresh()->read_at);
+
+        $this->post(route('logout'))->assertRedirect(route('login'));
+        $this->post(route('login.process'), [
+            'username' => 'stock-alert-session-head',
+            'password' => 'Password123!',
+        ])->assertRedirect('/dashboard');
+
+        $this->getJson(route('notifications.stock-alerts'))
+            ->assertOk()
+            ->assertJsonCount(1, 'popup_items')
+            ->assertJsonPath('popup_items.0.name', 'Beras')
+            ->assertJsonPath('popup_items.0.severity', 'critical');
+
+        $this->assertNotNull($notification->fresh()->read_at);
+    }
+
+    public function test_stock_alert_popup_is_empty_when_no_stock_needs_attention(): void
+    {
+        [, $product] = $this->createManagerAndProduct(10);
+        $head = User::factory()->create([
+            'username' => 'stock-alert-clear-head',
+            'role' => 'Kepala Logistik',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($head)
+            ->getJson(route('notifications.stock-alerts'))
+            ->assertOk()
+            ->assertJsonCount(0, 'popup_items')
+            ->assertJsonCount(0, 'active_items');
+
+        $this->assertDatabaseMissing('low_stock_notifications', ['product_id' => $product->id]);
+    }
+
+    public function test_critical_stock_filter_includes_low_and_critical_stock_notifications(): void
+    {
+        [$user] = $this->createManagerAndProduct(4);
+
+        $this->actingAs($user)
+            ->get(route('notifications.low-stock', ['category' => 'stock_critical']))
+            ->assertOk()
+            ->assertSee('Stok Kritis')
+            ->assertSee('Beras');
     }
 
     public function test_stock_notifications_link_to_logistics_requests_only_for_warehouse_roles(): void

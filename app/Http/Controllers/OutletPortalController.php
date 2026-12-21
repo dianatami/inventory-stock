@@ -33,23 +33,87 @@ class OutletPortalController extends Controller
             ->get();
         $lowStocks = $stocks->filter(
             fn (OutletStock $stock) => $stock->quantity <= $stock->product->minimum_stock
-        );
+        )->sortBy('quantity')->values();
+        $criticalStocks = $lowStocks->filter(function (OutletStock $stock) {
+            $minimum = $stock->product->minimum_stock;
+
+            return $stock->quantity === 0 || ($minimum > 1 && $stock->quantity <= intdiv($minimum, 2));
+        });
         $orders = OutletOrder::with('items.product')
             ->where('outlet_id', $outlet->id)
             ->latest()
-            ->limit(5)
+            ->limit(3)
+            ->get();
+        $pendingOrders = OutletOrder::where('outlet_id', $outlet->id)->where('status', 'requested')->count();
+        $processingOrders = OutletOrder::where('outlet_id', $outlet->id)->where('status', 'approved')->count();
+        $inTransitOrders = OutletOrder::where('outlet_id', $outlet->id)->where('status', 'dispatched')->count();
+        $pendingReceipts = OutletReceipt::where('outlet_id', $outlet->id)->where('status', 'submitted')->count();
+        $latestReceipts = OutletReceipt::with('order')
+            ->where('outlet_id', $outlet->id)
+            ->latest('submitted_at')
+            ->limit(3)
+            ->get();
+        $latestReturns = OutletReturn::where('outlet_id', $outlet->id)
+            ->latest()
+            ->limit(3)
             ->get();
         $latestStocktake = OutletStocktake::with('items.product')
             ->where('outlet_id', $outlet->id)
             ->latest('stocktake_date')
             ->first();
+        $recentActivities = collect();
+        foreach ($orders as $order) {
+            $recentActivities->push([
+                'title' => 'Pemesanan barang',
+                'detail' => $order->order_number.' · '.str_replace('_', ' ', ucfirst($order->status)),
+                'date' => $order->created_at,
+                'timestamp' => $order->created_at->timestamp,
+                'url' => route('outlet.orders.index'),
+            ]);
+        }
+        foreach ($latestReceipts as $receipt) {
+            $recentActivities->push([
+                'title' => 'Barang diterima',
+                'detail' => ($receipt->order?->order_number ?? 'Pesanan'). ' · '.str_replace('_', ' ', ucfirst($receipt->status)),
+                'date' => $receipt->submitted_at,
+                'timestamp' => $receipt->submitted_at->timestamp,
+                'url' => route('outlet.orders.index'),
+            ]);
+        }
+        foreach ($latestReturns as $return) {
+            $recentActivities->push([
+                'title' => 'Pengajuan retur',
+                'detail' => $return->return_number.' · '.str_replace('_', ' ', ucfirst($return->status)),
+                'date' => $return->created_at,
+                'timestamp' => $return->created_at->timestamp,
+                'url' => route('outlet.returns.index'),
+            ]);
+        }
+        if ($latestStocktake) {
+            $recentActivities->push([
+                'title' => 'Stok opname dicatat',
+                'detail' => $latestStocktake->items->count().' jenis produk',
+                'date' => $latestStocktake->updated_at,
+                'timestamp' => $latestStocktake->updated_at->timestamp,
+                'url' => route('outlet.stocktake'),
+            ]);
+        }
+        $recentActivities = $recentActivities->sortByDesc('timestamp')->take(3)->values();
 
         return view('outlet.dashboard', compact(
             'outlet',
             'stocks',
             'lowStocks',
             'orders',
-            'latestStocktake'
+            'criticalStocks',
+            'pendingOrders',
+            'processingOrders',
+            'inTransitOrders',
+            'pendingReceipts',
+            'latestReceipts',
+            'latestReturns',
+            'latestStocktake',
+            'recentActivities'
         ));
     }
 

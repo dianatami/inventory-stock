@@ -1,5 +1,33 @@
 
 document.addEventListener('DOMContentLoaded', () => {
+    const dashboardClock = document.querySelector('[data-dashboard-clock]');
+    if (dashboardClock) {
+        const timeElement = dashboardClock.querySelector('[data-dashboard-time]');
+        const dateElement = dashboardClock.querySelector('[data-dashboard-date]');
+        const timeFormatter = new Intl.DateTimeFormat('id-ID', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hourCycle: 'h23',
+            timeZone: 'Asia/Jakarta',
+        });
+        const dateFormatter = new Intl.DateTimeFormat('id-ID', {
+            weekday: 'long',
+            day: '2-digit',
+            month: 'long',
+            year: 'numeric',
+            timeZone: 'Asia/Jakarta',
+        });
+        const updateClock = () => {
+            const now = new Date();
+            if (timeElement) timeElement.textContent = timeFormatter.format(now);
+            if (dateElement) dateElement.textContent = dateFormatter.format(now);
+        };
+
+        updateClock();
+        window.setInterval(updateClock, 1000);
+    }
+
     const menuButton = document.querySelector('[data-menu-toggle]');
     const sidebar = document.querySelector('[data-sidebar]');
     const layout = sidebar?.closest('.app-layout');
@@ -92,6 +120,14 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     });
+
+    document.addEventListener('wheel', (event) => {
+        if (event.target instanceof HTMLInputElement
+            && event.target.type === 'number'
+            && document.activeElement === event.target) {
+            event.target.blur();
+        }
+    }, { capture: true, passive: true });
 
     document.querySelectorAll('[data-number-stepper]').forEach((stepper) => {
         const input = stepper.querySelector('input[type="number"]');
@@ -505,11 +541,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const status = dialog.querySelector('[data-stock-alert-status]');
     const stopButton = dialog.querySelector('[data-stock-alert-stop]');
     const acknowledgeButton = dialog.querySelector('[data-stock-alert-acknowledge]');
-    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
     const alerts = new Map();
-    const alertOnCenterOpen = dialog.dataset.alertOnCenterOpen === 'true';
     let alarmStopped = false;
-    let initialPoll = true;
     let loading = false;
 
     const renderAlerts = () => {
@@ -529,7 +562,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const startAlarm = () => {
         if (!dialog.open || alarmStopped) return;
         audio.play().catch((error) => {
-            if (error.name !== 'NotAllowedError') {
+            if (error.name === 'NotAllowedError') {
+                status.textContent = 'Klik halaman atau tekan tombol untuk mengaktifkan suara alarm.';
+            } else {
                 status.textContent = 'Alarm tidak dapat diputar. Periksa file suara atau pengaturan audio browser.';
                 console.error('Alarm stok menipis gagal diputar.', error);
             }
@@ -556,15 +591,8 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             if (!response.ok) throw new Error('Peringatan stok gagal dimuat.');
             const payload = await response.json();
-            const displayedAlerts = alertOnCenterOpen && initialPoll
-                ? payload.active_items
-                : payload.items;
-            const newAlerts = displayedAlerts.filter((alert) => {
-                const currentAlert = alerts.get(alert.id);
-                return !currentAlert
-                    || currentAlert.severity !== alert.severity
-                    || currentAlert.notified_at !== alert.notified_at;
-            });
+            const displayedAlerts = payload.popup_items ?? [];
+            const newAlerts = displayedAlerts;
             const activeAlerts = new Map(payload.active_items.map((alert) => [alert.id, alert]));
             alerts.forEach((alert, id) => {
                 const currentAlert = activeAlerts.get(id);
@@ -577,8 +605,7 @@ document.addEventListener('DOMContentLoaded', () => {
             displayedAlerts.forEach((alert) => alerts.set(alert.id, alert));
 
             if (alerts.size > 0) renderAlerts();
-            if (newAlerts.length > 0
-                || (alertOnCenterOpen && initialPoll && payload.active_items.length > 0)) {
+            if (newAlerts.length > 0) {
                 if (!dialog.open) {
                     dialog.showModal();
                     alarmStopped = false;
@@ -590,7 +617,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 stopAlarm();
                 dialog.close();
             }
-            initialPoll = false;
         } catch (error) {
             status.textContent = error.message || 'Peringatan stok tidak dapat dimuat.';
             console.error('Polling peringatan stok gagal.', error);
@@ -601,31 +627,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     stopButton.addEventListener('click', stopAlarm);
-    acknowledgeButton.addEventListener('click', async () => {
-        acknowledgeButton.disabled = true;
-        const readUrlTemplate = dialog.dataset.readUrlTemplate;
-        try {
-            await Promise.all(Array.from(alerts.keys()).map(async (id) => {
-                const url = readUrlTemplate.replace('__ID__', encodeURIComponent(String(id)));
-                const response = await fetch(url, {
-                    method: 'PATCH',
-                    credentials: 'same-origin',
-                    headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
-                });
-                if (!response.ok) throw new Error('Status peringatan stok gagal diperbarui.');
-            }));
-            stopAlarm();
-            dialog.close();
-            alerts.clear();
-            renderAlerts();
-            status.textContent = '';
-        } catch (error) {
-            status.textContent = error.message || 'Peringatan stok belum dapat ditutup.';
-            console.error('Peringatan stok gagal ditandai dibaca.', error);
-        } finally {
-            acknowledgeButton.disabled = false;
-        }
-    });
+    acknowledgeButton.addEventListener('click', () => dialog.close());
     dialog.addEventListener('cancel', (event) => event.preventDefault());
     document.addEventListener('pointerdown', retryAlarmAfterGesture);
     document.addEventListener('keydown', retryAlarmAfterGesture);

@@ -39,10 +39,11 @@ class DashboardAndAccessTest extends TestCase
             ->assertOk()
             ->assertSee('Total Produk')
             ->assertSee('Total Stok')
-            ->assertSee('Notifikasi Stok Gudang Menipis')
-            ->assertSee('Perhatian: stok menipis')
+            ->assertSee('Outlet Aktif')
+            ->assertSee('Peringatan Stok')
+            ->assertSee('Aktivitas Terbaru')
             ->assertSee('Tepung')
-            ->assertSee('1');
+            ->assertSee('Minimum 5 kg');
     }
 
     public function test_logistics_head_dashboard_shows_warehouse_low_stock_alarm(): void
@@ -66,14 +67,61 @@ class DashboardAndAccessTest extends TestCase
         $this->actingAs($head)
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('Stok Gudang Menipis')
-            ->assertSee('Alarm Stok Gudang')
-            ->assertSee('Tepung Alarm')
-            ->assertSee('2 kg')
-            ->assertSee('5 kg');
+            ->assertSee('Total Distribusi')
+            ->assertSee('Grafik Distribusi Bulanan')
+            ->assertSee('Distribusi Terbaru')
+            ->assertSee('Pengajuan Retur Terbaru')
+            ->assertSee('data-stock-alert-modal', false);
     }
 
-    public function test_logistics_head_dashboard_shows_incoming_and_outgoing_transactions_today(): void
+    public function test_product_pagination_renders_once_and_preserves_filters(): void
+    {
+        $manager = User::factory()->create([
+            'username' => 'product-pagination-manager',
+            'role' => 'Manager',
+            'is_active' => true,
+        ]);
+        $category = Category::create(['name' => 'Pagination category']);
+
+        foreach (range(1, 11) as $index) {
+            Product::create([
+                'code' => sprintf('PAGE-%03d', $index),
+                'name' => sprintf('Pagination product %02d', $index),
+                'category_id' => $category->id,
+                'unit' => 'pcs',
+                'stock' => 20,
+                'minimum_stock' => 5,
+                'is_active' => true,
+            ]);
+        }
+
+        $query = [
+            'search' => 'Pagination',
+            'category_id' => $category->id,
+            'status' => 'active',
+        ];
+        $firstPage = $this->actingAs($manager)
+            ->get(route('products.index', $query))
+            ->assertOk()
+            ->assertSee('Showing 1 to 10 of 11 results.')
+            ->assertSee('aria-disabled="true" aria-label="Previous"', false)
+            ->assertSee('page=2', false);
+
+        $this->assertSame(1, substr_count($firstPage->getContent(), 'class="pagination-nav"'));
+
+        $this->get(route('products.index', $query + ['page' => 2]))
+            ->assertOk()
+            ->assertSee('Showing 11 to 11 of 11 results.')
+            ->assertSee('Pagination product 11')
+            ->assertDontSee('Pagination product 10')
+            ->assertSee('page=1', false)
+            ->assertSee('search=Pagination', false)
+            ->assertSee('category_id='.$category->id, false)
+            ->assertSee('status=active', false)
+            ->assertSee('aria-disabled="true" aria-label="Next"', false);
+    }
+
+    public function test_logistics_head_dashboard_shows_logistics_overview_metrics(): void
     {
         $head = User::factory()->create([
             'username' => 'logistics-head-today',
@@ -107,8 +155,10 @@ class DashboardAndAccessTest extends TestCase
         $this->actingAs($head)
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('Barang Masuk Hari Ini')
-            ->assertSee('Barang Keluar Hari Ini');
+            ->assertSee('Total Distribusi')
+            ->assertSee('Konfirmasi Penerimaan')
+            ->assertSee('Retur Menunggu')
+            ->assertSee('Grafik Distribusi Bulanan');
     }
 
     public function test_admin_prolog_can_access_stock_transactions_and_master_data(): void
@@ -161,17 +211,20 @@ class DashboardAndAccessTest extends TestCase
 
             if ($role === 'Manager') {
                 $this->get(route('dashboard'))
-                    ->assertSee('Total Supplier')
-                    ->assertSee('Jumlah Kategori');
+                    ->assertSee('Outlet Aktif')
+                    ->assertSee('Transaksi Stok Bulanan')
+                    ->assertSee('Ringkasan Operasional');
             } elseif ($role === 'Admin Prolog') {
                 $this->get(route('dashboard'))
-                    ->assertSee('Pesanan Menunggu')
-                    ->assertSee('Penerimaan Menunggu')
+                    ->assertSee('Produk Gudang')
+                    ->assertSee('Barang Masuk Hari Ini')
+                    ->assertSee('Pesanan Outlet Terbaru')
                     ->assertDontSee('Total Supplier');
             } else {
                 $this->get(route('dashboard'))
-                    ->assertSee('Retur Menunggu')
-                    ->assertSee('Alarm Stok Gudang')
+                    ->assertSee('Distribusi Terbaru')
+                    ->assertSee('Pengajuan Retur Terbaru')
+                    ->assertSee('Grafik Distribusi Bulanan')
                     ->assertDontSee('Pengajuan Retur yang Perlu Dipantau')
                     ->assertDontSee('Grafik Transaksi Bulanan');
             }
