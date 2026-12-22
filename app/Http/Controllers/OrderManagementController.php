@@ -456,7 +456,7 @@ class OrderManagementController extends Controller
             'distribution',
             'Penerimaan '.$receipt->order->order_number.' telah divalidasi',
             'Penerimaan barang dari '.$receipt->outlet->name.' sudah diperiksa dan stok outlet diperbarui sesuai jumlah layak.',
-            ['Admin Prolog', 'Kepala Logistik'],
+            ['Admin Prolog'],
             'order',
             $receipt->order_id,
             $receipt->order->order_number

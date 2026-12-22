@@ -7,6 +7,8 @@ use App\Models\LogisticsRequest;
 use App\Models\Outlet;
 use App\Models\OutletOrder;
 use App\Models\OutletStock;
+use App\Models\OutletStockTransaction;
+use App\Models\OutletStocktake;
 use App\Models\Product;
 use App\Models\Supplier;
 use App\Models\User;
@@ -43,8 +45,7 @@ class LogisticsManagementTest extends TestCase
         $this->get(route('reports.daily'))->assertForbidden();
         $this->get(route('warehouse.orders.index'))->assertOk();
         $this->get(route('warehouse.receipts.index'))
-            ->assertOk()
-            ->assertSee('Validasi Penerimaan');
+            ->assertForbidden();
         $this->get(route('orders.recap.index'))->assertForbidden();
     }
 
@@ -325,11 +326,12 @@ class LogisticsManagementTest extends TestCase
             ->get(route('reports.outlets'))
             ->assertOk()
             ->assertDontSee('Cetak Laporan')
-            ->assertSee('Total Outlet')
-            ->assertSee('Catatan Stok Menipis')
+            ->assertSee('Outlet Tercakup')
+            ->assertSee('Baris Penerimaan')
             ->assertSee('MieTime Cikampek')
             ->assertSee('MieTime Karawang')
-            ->assertSee('7');
+            ->assertSee('2 pak')
+            ->assertSee('5 pak');
 
         $this->get(route('reports.outlets', ['search' => 'Cikampek']))
             ->assertOk()
@@ -345,6 +347,85 @@ class LogisticsManagementTest extends TestCase
             ->assertOk()
             ->assertSee('MieTime Karawang')
             ->assertDontSee('MieTime Cikampek');
+    }
+
+    public function test_outlet_stock_report_summarizes_period_movements_and_balance(): void
+    {
+        $manager = User::factory()->create(['role' => 'Manager', 'is_active' => true]);
+        $user = User::factory()->create(['role' => 'User Outlet', 'is_active' => true]);
+        $category = Category::create(['name' => 'Kategori laporan periode']);
+        $product = Product::create([
+            'code' => 'OUT-PERIOD-001',
+            'name' => 'Produk laporan periode',
+            'category_id' => $category->id,
+            'unit' => 'pak',
+            'stock' => 20,
+            'minimum_stock' => 3,
+            'is_active' => true,
+        ]);
+        $outlet = Outlet::create([
+            'code' => 'OUT-PERIOD',
+            'name' => 'MieTime Periode',
+            'is_active' => true,
+        ]);
+        OutletStock::create([
+            'outlet_id' => $outlet->id,
+            'product_id' => $product->id,
+            'quantity' => 6,
+        ]);
+
+        $startDate = today()->subDays(5)->toDateString();
+        $endDate = today()->subDays(2)->toDateString();
+        $transactions = [
+            ['type' => 'receipt', 'quantity' => 10, 'stock_before' => 0, 'stock_after' => 10, 'day' => 1],
+            ['type' => 'return', 'quantity' => 2, 'stock_before' => 10, 'stock_after' => 8, 'day' => 2],
+            ['type' => 'stocktake', 'quantity' => 1, 'stock_before' => 8, 'stock_after' => 9, 'day' => 3],
+            ['type' => 'return', 'quantity' => 3, 'stock_before' => 9, 'stock_after' => 6, 'day' => 4],
+        ];
+        foreach ($transactions as $index => $transaction) {
+            OutletStockTransaction::create([
+                'outlet_id' => $outlet->id,
+                'product_id' => $product->id,
+                'user_id' => $user->id,
+                'type' => $transaction['type'],
+                'quantity' => $transaction['quantity'],
+                'stock_before' => $transaction['stock_before'],
+                'stock_after' => $transaction['stock_after'],
+                'source_type' => 'report_test',
+                'source_id' => $index + 1,
+                'transaction_date' => today()->subDays(5 - $transaction['day'])->setTime(10, 0),
+            ]);
+        }
+
+        $stocktake = OutletStocktake::create([
+            'outlet_id' => $outlet->id,
+            'user_id' => $user->id,
+            'stocktake_date' => $endDate,
+        ]);
+        $stocktake->items()->create([
+            'product_id' => $product->id,
+            'opening_stock' => 0,
+            'received_quantity' => 10,
+            'closing_stock' => 9,
+            'used_quantity' => -1,
+            'discrepancy' => 1,
+        ]);
+
+        $this->actingAs($manager)
+            ->get(route('reports.outlets', [
+                'search' => 'Periode',
+                'start_date' => $startDate,
+                'end_date' => $endDate,
+            ]))
+            ->assertOk()
+            ->assertSee('1</strong><small>Produk diterima', false)
+            ->assertSee('1</strong><small>Produk dijemput logistik', false)
+            ->assertSee('0 pak')
+            ->assertSee('10 pak')
+            ->assertSee('2 pak')
+            ->assertSee('-1 pak')
+            ->assertSee('9 pak')
+            ->assertSee('1 pak');
     }
 
     private function makeOrder(Outlet $outlet, User $user, Product $product, string $number): OutletOrder

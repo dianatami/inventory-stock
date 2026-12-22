@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Outlet;
 use App\Models\OutletReturn;
+use App\Models\OutletStock;
+use App\Models\OutletStockTransaction;
 use App\Models\Product;
 use App\Models\StockTransaction;
 use App\Models\WorkflowStatusHistory;
@@ -99,7 +102,7 @@ class OutletReturnManagementController extends Controller
             'return',
             'Retur '.$return->return_number.($approved ? ' disetujui' : ' ditolak'),
             'Pengajuan retur dari '.$return->outlet->name.' '
-                .($approved ? 'disetujui dan dapat dikirim kembali ke gudang.' : 'ditolak.'),
+                .($approved ? 'disetujui dan menunggu penjemputan logistik.' : 'ditolak.'),
             ['Manager', 'Admin Prolog'],
             'return',
             $return->id,
@@ -107,6 +110,93 @@ class OutletReturnManagementController extends Controller
         );
 
         return back()->with('success', 'Keputusan retur berhasil disimpan.');
+    }
+
+    public function pickup(
+        Request $request,
+        OutletReturn $return,
+        SystemNotificationService $systemNotifications
+    ) {
+        abort_unless($request->user()->role === 'Kepala Logistik', 403);
+
+        DB::transaction(function () use ($request, $return) {
+            $lockedReturn = OutletReturn::with('items.product')
+                ->whereKey($return->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $outlet = Outlet::whereKey($lockedReturn->outlet_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedReturn->status !== 'approved') {
+                throw ValidationException::withMessages([
+                    'return' => 'Hanya retur yang disetujui dan belum dijemput yang dapat diproses.',
+                ]);
+            }
+
+            foreach ($lockedReturn->items as $item) {
+                $quantity = (int) $item->requested_quantity;
+                $stock = OutletStock::where('outlet_id', $outlet->id)
+                    ->where('product_id', $item->product_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $stock || $stock->quantity < $quantity) {
+                    throw ValidationException::withMessages([
+                        'return' => 'Stok outlet tidak cukup untuk dijemput: '
+                            .$item->product->name.'.',
+                    ]);
+                }
+
+                $before = $stock->quantity;
+                $stock->quantity -= $quantity;
+                $stock->save();
+                $item->shipped_quantity = $quantity;
+                $item->save();
+
+                OutletStockTransaction::create([
+                    'outlet_id' => $outlet->id,
+                    'product_id' => $item->product_id,
+                    'user_id' => $request->user()->id,
+                    'type' => 'return',
+                    'quantity' => $quantity,
+                    'stock_before' => $before,
+                    'stock_after' => $stock->quantity,
+                    'source_type' => 'return_dispatch_item',
+                    'source_id' => $item->id,
+                    'transaction_date' => now(),
+                    'notes' => 'Penjemputan retur '.$lockedReturn->return_number,
+                ]);
+            }
+
+            $lockedReturn->update([
+                'status' => 'dispatched',
+                'dispatched_by' => $request->user()->id,
+                'dispatched_at' => now(),
+            ]);
+            WorkflowStatusHistory::record(
+                $lockedReturn,
+                'approved',
+                'dispatched',
+                $request->user()->id,
+                'Barang retur dijemput oleh logistik.',
+                (int) $lockedReturn->items->sum('shipped_quantity')
+            );
+        });
+
+        $return->loadMissing('outlet');
+        $systemNotifications->record(
+            'return-pickup:'.$return->id,
+            'return',
+            'Retur '.$return->return_number.' telah dijemput',
+            'Barang retur dari '.$return->outlet->name.' telah dijemput logistik dan dibawa ke gudang.',
+            ['Manager', 'Admin Prolog'],
+            'return',
+            $return->id,
+            $return->return_number
+        );
+
+        return back()->with('success', 'Penjemputan retur dicatat. Stok outlet telah dikurangi.');
     }
 
     public function verify(
@@ -128,7 +218,7 @@ class OutletReturnManagementController extends Controller
                 ->firstOrFail();
             if ($return->status !== 'dispatched') {
                 throw ValidationException::withMessages([
-                    'verified' => 'Barang retur hanya dapat diverifikasi setelah dikirim outlet.',
+                    'verified' => 'Barang retur hanya dapat diverifikasi setelah dijemput logistik.',
                 ]);
             }
 

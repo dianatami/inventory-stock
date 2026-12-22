@@ -1,15 +1,15 @@
 @extends('layouts.app')
-@section('title', 'Validasi Penerimaan - MieTime Logistik')
+@section('title', auth()->user()->role === 'Manager' ? 'Penerimaan Outlet - MieTime Logistik' : 'Validasi Penerimaan - MieTime Logistik')
 @section('page-title', 'Distribusi Barang')
 @section('content')
-<div class="container"><div class="page-header"><div><h1>Validasi Penerimaan</h1></div><a href="{{ route('distributions.index') }}" class="btn btn-primary">Lihat Distribusi</a></div>
+<div class="container"><div class="page-header"><div><h1>{{ auth()->user()->role === 'Manager' ? 'Penerimaan Outlet' : 'Validasi Penerimaan' }}</h1></div><a href="{{ route('distributions.index') }}" class="btn btn-primary">Lihat Distribusi</a></div>
     @if ($errors->any())<div class="alert alert-danger"><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
     <div class="page-header"><div><h2>Konfirmasi Barang Diterima Outlet</h2></div></div>
     @forelse ($receipts as $receipt)
         <section class="card" style="margin-bottom:18px">
             <div class="page-header"><div><h2>{{ $receipt->order->order_number }} · {{ $receipt->outlet->name }}</h2><p>Dikonfirmasi {{ $receipt->submitted_at->format('d/m/Y H:i') }} · <span class="badge">{{ ucfirst($receipt->status) }}</span></p></div></div>
             @if ($receipt->notes)<p>{{ $receipt->notes }}</p>@endif
-            @if ($receipt->status === 'submitted' && in_array(auth()->user()->role, ['Admin Prolog', 'Kepala Logistik'], true))
+            @if ($receipt->status === 'submitted' && auth()->user()->role === 'Admin Prolog')
                 <form method="POST" action="{{ route('warehouse.receipts.validate', $receipt) }}">@csrf
                     <div class="table-responsive"><table class="table"><thead><tr><th>Produk</th><th>Dikirim</th><th>Diterima</th><th>Rusak</th><th>Kurang</th><th>Layak tervalidasi</th></tr></thead><tbody>
                     @foreach ($receipt->items as $item)<tr><td>{{ $item->orderItem->product->name }}</td><td>{{ $item->orderItem->dispatched_quantity }}</td><td>{{ $item->received_quantity }}</td><td>{{ $item->damaged_quantity }}</td><td>{{ $item->short_quantity }}</td><td><input class="form-control" type="number" name="validated[{{ $item->id }}]" min="0" max="{{ $item->received_quantity - $item->damaged_quantity }}" value="{{ $item->received_quantity - $item->damaged_quantity }}" required></td></tr>@endforeach

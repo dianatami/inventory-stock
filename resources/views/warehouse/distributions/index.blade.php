@@ -103,7 +103,7 @@
                                         </ul>
                                         <a class="btn btn-secondary" href="{{ route('distributions.waybill', $distribution) }}">Cetak Surat Jalan</a>
                                         @if ($distribution->status === 'receipt_submitted' && in_array(auth()->user()->role, ['Manager', 'Admin Prolog'], true))
-                                            <a class="btn btn-primary" href="{{ route('warehouse.receipts.index') }}">Validasi penerimaan</a>
+                                            <a class="btn btn-primary" href="{{ route('warehouse.receipts.index') }}">{{ auth()->user()->role === 'Manager' ? 'Lihat penerimaan' : 'Validasi penerimaan' }}</a>
                                         @endif
                                     </div>
                                 </details>

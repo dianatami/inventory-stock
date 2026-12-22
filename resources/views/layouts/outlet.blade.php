@@ -18,11 +18,11 @@
         </div>
         <nav class="outlet-nav">
             <a href="{{ route('outlet.dashboard') }}" class="{{ request()->routeIs('outlet.dashboard') ? 'active' : '' }}"><svg class="nav-icon" aria-hidden="true"><use href="#icon-dashboard"/></svg> Dashboard</a>
-            <a href="{{ route('outlet.stocks.index') }}" class="{{ request()->routeIs('outlet.stocks.*') ? 'active' : '' }}"><svg class="nav-icon" aria-hidden="true"><use href="#icon-layers"/></svg> Laporan Data Stok</a>
             <a href="{{ route('outlet.orders.index') }}" class="{{ request()->routeIs('outlet.orders.*') ? 'active' : '' }}"><svg class="nav-icon" aria-hidden="true"><use href="#icon-shopping-cart"/></svg> Pemesanan Barang</a>
             <a href="{{ route('outlet.returns.index') }}" class="{{ request()->routeIs('outlet.returns.*') ? 'active' : '' }}"><svg class="nav-icon" aria-hidden="true"><use href="#icon-rotate"/></svg> Retur Barang</a>
             <a href="{{ route('outlet.stocktake') }}" class="{{ request()->routeIs('outlet.stocktake*') ? 'active' : '' }}"><svg class="nav-icon" aria-hidden="true"><use href="#icon-adjustments"/></svg> Stok Akhir Outlet</a>
             <a href="{{ route('outlet.usage.index') }}" class="{{ request()->routeIs('outlet.usage.*') ? 'active' : '' }}"><svg class="nav-icon" aria-hidden="true"><use href="#icon-chart"/></svg> Barang Terpakai</a>
+            <a href="{{ route('outlet.stocks.index') }}" class="{{ request()->routeIs('outlet.stocks.*') ? 'active' : '' }}"><svg class="nav-icon" aria-hidden="true"><use href="#icon-layers"/></svg> Laporan Data Stok</a>
         </nav>
         <div class="outlet-user">
             <strong>{{ auth()->user()->name }}</strong><br>

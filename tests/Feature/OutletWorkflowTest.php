@@ -8,6 +8,8 @@ use App\Models\OutletOrder;
 use App\Models\OutletReceipt;
 use App\Models\OutletReturn;
 use App\Models\OutletStock;
+use App\Models\OutletStockTransaction;
+use App\Models\OutletStocktake;
 use App\Models\Product;
 use App\Models\SystemNotification;
 use App\Models\User;
@@ -198,7 +200,7 @@ class OutletWorkflowTest extends TestCase
             'category' => 'distribution',
         ]);
         $this->assertSame(
-            ['Admin Prolog', 'Kepala Logistik'],
+            ['Admin Prolog'],
             SystemNotification::where('event_key', 'receipt-submitted:'.$order->id)->firstOrFail()->audience
         );
 
@@ -212,20 +214,30 @@ class OutletWorkflowTest extends TestCase
                 'validated' => [$receiptItem->id => 3],
             ])
             ->assertForbidden();
+        $this->get(route('warehouse.receipts.index'))
+            ->assertOk()
+            ->assertSee('Penerimaan Outlet')
+            ->assertDontSee('name="validated[', false);
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee(route('warehouse.receipts.index'), false);
         $this->actingAs($admin)
             ->get(route('warehouse.receipts.index'))
             ->assertOk()
             ->assertSee('Konfirmasi Distribusi');
         $this->actingAs($logisticsHead)
             ->get(route('warehouse.receipts.index'))
-            ->assertOk()
-            ->assertSee('Konfirmasi Distribusi');
+            ->assertForbidden();
+        $this->post(route('warehouse.receipts.validate', $receipt), [
+            'validated' => [$receiptItem->id => 3],
+        ])->assertForbidden();
+        $this->actingAs($admin);
         $this->post(route('warehouse.receipts.validate', $receipt), [
             'validated' => [$receiptItem->id => 3],
         ])
             ->assertSessionHasNoErrors();
         $this->assertSame(
-            ['Admin Prolog', 'Kepala Logistik'],
+            ['Admin Prolog'],
             SystemNotification::where('event_key', 'receipt-validated:'.$receipt->id)->firstOrFail()->audience
         );
         $this->actingAs($admin)
@@ -272,13 +284,15 @@ class OutletWorkflowTest extends TestCase
         $this->actingAs($outletUser)
             ->get(route('outlet.returns.create'))
             ->assertOk()
+            ->assertSee('Pilih kondisi')
+            ->assertDontSee('Alasan retur')
+            ->assertSee('data-searchable="false"', false)
             ->assertSee('name="evidence"', false);
 
         $this->post(route('outlet.returns.store'), [
             'receipt_id' => $receipt->id,
             'items' => [$receiptItem->id => 1],
             'conditions' => [$receiptItem->id => 'packaging'],
-            'reason' => 'Kemasan rusak, isi produk masih layak.',
             'evidence' => UploadedFile::fake()->create('bukti.txt', 1, 'text/plain'),
         ])->assertSessionHasErrors('evidence');
         $this->assertDatabaseCount('outlet_returns', 0);
@@ -287,7 +301,6 @@ class OutletWorkflowTest extends TestCase
             'receipt_id' => $receipt->id,
             'items' => [$receiptItem->id => 1],
             'conditions' => [$receiptItem->id => 'packaging'],
-            'reason' => 'Kemasan rusak, isi produk masih layak.',
             'evidence' => UploadedFile::fake()->image('bukti-besar.jpg')->size(5121),
         ])->assertSessionHasErrors('evidence');
         $this->assertDatabaseCount('outlet_returns', 0);
@@ -296,7 +309,6 @@ class OutletWorkflowTest extends TestCase
             'receipt_id' => $receipt->id,
             'items' => [$receiptItem->id => 1],
             'conditions' => [$receiptItem->id => 'packaging'],
-            'reason' => 'Kemasan rusak, isi produk masih layak.',
             'evidence' => UploadedFile::fake()->image('bukti-retur.jpg'),
         ])->assertRedirect(route('outlet.returns.index'));
 
@@ -304,11 +316,16 @@ class OutletWorkflowTest extends TestCase
         Storage::disk('local')->assertExists($return->evidence_path);
         $this->actingAs($outletUser)
             ->get(route('outlet.returns.index'))
-            ->assertSee(route('outlet.returns.evidence', $return), false);
+            ->assertSee(route('outlet.returns.evidence', $return), false)
+            ->assertDontSee('Alasan:');
         $this->get(route('outlet.returns.evidence', $return))->assertOk();
         $this->assertDatabaseHas('system_notifications', [
             'event_key' => 'return-request:'.$return->id,
             'category' => 'return',
+        ]);
+        $this->assertDatabaseHas('outlet_returns', [
+            'id' => $return->id,
+            'reason' => null,
         ]);
         $returnItem = $return->items->firstOrFail();
         $this->actingAs($logisticsHead)
@@ -329,11 +346,29 @@ class OutletWorkflowTest extends TestCase
         ]);
 
         $this->actingAs($outletUser)
-            ->post(route('outlet.returns.dispatch', $return))
+            ->get(route('outlet.returns.index'))
+            ->assertOk()
+            ->assertSee('Disetujui, menunggu penjemputan logistik')
+            ->assertDontSee('Kirim Barang Retur');
+        $this->post('/outlet/returns/'.$return->id.'/dispatch')->assertNotFound();
+
+        $this->actingAs($admin)
+            ->post(route('warehouse.returns.pickup', $return))
+            ->assertForbidden();
+        $this->actingAs($logisticsHead)
+            ->get(route('warehouse.returns.index'))
+            ->assertOk()
+            ->assertSee('Catat Penjemputan Retur');
+        $this->post(route('warehouse.returns.pickup', $return))
             ->assertSessionHasNoErrors();
         $this->assertDatabaseHas('system_notifications', [
-            'event_key' => 'return-dispatch:'.$return->id,
+            'event_key' => 'return-pickup:'.$return->id,
             'category' => 'return',
+        ]);
+        $this->assertDatabaseHas('outlet_returns', [
+            'id' => $return->id,
+            'status' => 'dispatched',
+            'dispatched_by' => $logisticsHead->id,
         ]);
         $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 15]);
         $this->assertDatabaseHas('outlet_stocks', [
@@ -341,7 +376,7 @@ class OutletWorkflowTest extends TestCase
             'product_id' => $product->id,
             'quantity' => 1,
         ]);
-        $this->post(route('outlet.returns.dispatch', $return))
+        $this->post(route('warehouse.returns.pickup', $return))
             ->assertSessionHasErrors('return');
 
         $this->actingAs($admin)
@@ -379,6 +414,59 @@ class OutletWorkflowTest extends TestCase
             'outlet_id' => $outlet->id,
             'product_id' => $product->id,
             'quantity' => 1,
+        ]);
+    }
+
+    public function test_stocktake_does_not_count_picked_up_returns_as_usage(): void
+    {
+        [, $outletUser, $outlet, $product] = $this->makeInventory();
+        $previousDate = today()->subDay()->toDateString();
+        $previousStocktake = OutletStocktake::create([
+            'outlet_id' => $outlet->id,
+            'user_id' => $outletUser->id,
+            'stocktake_date' => $previousDate,
+        ]);
+        $previousStocktake->items()->create([
+            'product_id' => $product->id,
+            'opening_stock' => 0,
+            'received_quantity' => 10,
+            'closing_stock' => 8,
+            'used_quantity' => 2,
+            'discrepancy' => 0,
+        ]);
+        OutletStock::create([
+            'outlet_id' => $outlet->id,
+            'product_id' => $product->id,
+            'quantity' => 6,
+        ]);
+        OutletStockTransaction::create([
+            'outlet_id' => $outlet->id,
+            'product_id' => $product->id,
+            'user_id' => $outletUser->id,
+            'type' => 'return',
+            'quantity' => 2,
+            'stock_before' => 8,
+            'stock_after' => 6,
+            'source_type' => 'return_dispatch_item',
+            'source_id' => 1001,
+            'transaction_date' => now(),
+        ]);
+
+        $date = today()->toDateString();
+        $this->actingAs($outletUser)
+            ->post(route('outlet.stocktake.store'), [
+                'stocktake_date' => $date,
+                'items' => [$product->id => 4],
+            ])
+            ->assertRedirect(route('outlet.stocktake', ['date' => $date]));
+
+        $this->assertDatabaseHas('outlet_stocktake_items', [
+            'product_id' => $product->id,
+            'opening_stock' => 8,
+            'received_quantity' => 0,
+            'closing_stock' => 4,
+            'used_quantity' => 2,
+            'discrepancy' => 0,
         ]);
     }
 

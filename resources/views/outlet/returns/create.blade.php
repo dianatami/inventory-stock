@@ -23,7 +23,7 @@
                     </div>
                 </td>
                 <td>
-                    <select name="conditions[{{ $item->id }}]">
+                    <select name="conditions[{{ $item->id }}]" data-searchable="false">
                         <option value="">Pilih kondisi</option>
                         <option value="damaged">Rusak</option>
                         <option value="expired">Kedaluwarsa</option>
@@ -36,7 +36,6 @@
             </tr>
         @endforeach
         </tbody></table></div>
-        <div class="outlet-field"><label>Alasan retur *</label><textarea name="reason" rows="3" required>{{ old('reason') }}</textarea></div>
         <div class="outlet-field"><label for="evidence">Foto bukti (JPG, JPEG, PNG, maksimal 5 MB)</label><input id="evidence" type="file" name="evidence" accept=".jpg,.jpeg,.png,image/jpeg,image/png"></div>
         <button type="submit" class="btn">Kirim Pengajuan Retur</button>
     </form>

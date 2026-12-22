@@ -144,12 +144,12 @@ Route::middleware(['auth', 'role:Kepala Logistik'])->group(function () {
         ->name('warehouse.orders.dispatch');
 });
 
-Route::middleware(['auth', 'role:Manager,Admin Prolog,Kepala Logistik'])->group(function () {
+Route::middleware(['auth', 'role:Manager,Admin Prolog'])->group(function () {
     Route::get('/warehouse/receipts', [OrderManagementController::class, 'receipts'])
         ->name('warehouse.receipts.index');
 });
 
-Route::middleware(['auth', 'role:Admin Prolog,Kepala Logistik'])->group(function () {
+Route::middleware(['auth', 'role:Admin Prolog'])->group(function () {
     Route::post('/warehouse/receipts/{receipt}/validate', [OrderManagementController::class, 'validateReceipt'])
         ->name('warehouse.receipts.validate');
 });
@@ -208,6 +208,11 @@ Route::middleware(['auth', 'role:Manager,Kepala Logistik'])->group(function () {
         ->name('warehouse.returns.review');
 });
 
+Route::middleware(['auth', 'role:Kepala Logistik'])->group(function () {
+    Route::post('/warehouse/returns/{return}/pickup', [OutletReturnManagementController::class, 'pickup'])
+        ->name('warehouse.returns.pickup');
+});
+
 Route::middleware(['auth', 'role:Manager,Admin Prolog'])->group(function () {
     Route::post('/warehouse/returns/{return}/verify', [OutletReturnManagementController::class, 'verify'])
         ->name('warehouse.returns.verify');
@@ -226,8 +231,6 @@ Route::middleware(['auth', 'role:User Outlet'])->prefix('outlet')->name('outlet.
     Route::post('/returns', [OutletPortalController::class, 'storeReturn'])->name('returns.store');
     Route::get('/returns/{return}/evidence', [OutletReturnManagementController::class, 'evidence'])
         ->name('returns.evidence');
-    Route::post('/returns/{return}/dispatch', [OutletPortalController::class, 'dispatchReturn'])
-        ->name('returns.dispatch');
     Route::get('/stocktake', [OutletPortalController::class, 'stocktake'])->name('stocktake');
     Route::post('/stocktake', [OutletPortalController::class, 'storeStocktake'])->name('stocktake.store');
     Route::get('/usage', [OutletPortalController::class, 'usage'])->name('usage.index');

@@ -21,14 +21,13 @@
             'Kepala Logistik' => [
                 ['key' => 'total_distributions', 'label' => 'Total Distribusi', 'detail' => 'Sudah dikirim', 'icon' => 'truck'],
                 ['key' => 'in_transit_distributions', 'label' => 'Dalam Pengiriman', 'detail' => 'Menunggu penerimaan', 'icon' => 'arrow-up'],
-                ['key' => 'pending_receipts', 'label' => 'Konfirmasi Penerimaan', 'detail' => 'Menunggu validasi', 'icon' => 'check-circle'],
                 ['key' => 'pending_returns', 'label' => 'Retur Menunggu', 'detail' => 'Perlu keputusan', 'icon' => 'rotate', 'warning' => true],
             ],
             default => [],
         };
         $welcomeDescription = match ($role) {
             'Admin Prolog' => 'Pantau persediaan gudang dan aktivitas transaksi stok.',
-            'Kepala Logistik' => 'Pantau aktivitas distribusi, penerimaan barang, dan pengelolaan retur.',
+            'Kepala Logistik' => 'Pantau aktivitas distribusi dan pengelolaan retur.',
             default => 'Pantau kondisi inventori, aktivitas perusahaan, dan performa distribusi.',
         };
         $summaryItems = match ($role) {
@@ -41,6 +40,10 @@
                 ['label' => 'Pesanan outlet perlu diproses', 'value' => $metrics['pending_orders']],
                 ['label' => 'Distribusi sedang diproses', 'value' => $metrics['dispatched_orders']],
                 ['label' => 'Barang masuk hari ini', 'value' => $metrics['today_in']],
+            ],
+            'Kepala Logistik' => [
+                ['label' => 'Distribusi perlu ditindaklanjuti', 'value' => $metrics['in_transit_distributions']],
+                ['label' => 'Pengajuan retur menunggu', 'value' => $metrics['pending_returns']],
             ],
             default => [
                 ['label' => 'Distribusi perlu ditindaklanjuti', 'value' => $metrics['in_transit_distributions']],

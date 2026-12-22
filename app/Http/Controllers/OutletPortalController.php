@@ -343,7 +343,7 @@ class OutletPortalController extends Controller
             'distribution',
             'Penerimaan '.$order->order_number.' menunggu validasi',
             'Outlet '.$outlet->name.' mengonfirmasi penerimaan pesanan dan menunggu pemeriksaan gudang.',
-            ['Admin Prolog', 'Kepala Logistik'],
+            ['Admin Prolog'],
             'order',
             $order->id,
             $order->order_number
@@ -389,7 +389,6 @@ class OutletPortalController extends Controller
             'conditions.*' => ['nullable', 'in:damaged,expired,wrong_item,packaging,other'],
             'item_notes' => ['nullable', 'array'],
             'item_notes.*' => ['nullable', 'string', 'max:1000'],
-            'reason' => ['required', 'string', 'max:5000'],
             'evidence' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
         ]);
 
@@ -471,7 +470,6 @@ class OutletPortalController extends Controller
                     'outlet_id' => $outlet->id,
                     'requested_by' => $request->user()->id,
                     'status' => 'requested',
-                    'reason' => $validated['reason'],
                     'evidence_path' => $evidencePath,
                 ]);
                 $returnRequest->items()->createMany($items);
@@ -480,7 +478,7 @@ class OutletPortalController extends Controller
                     null,
                     'requested',
                     $request->user()->id,
-                    $validated['reason'],
+                    null,
                     collect($items)->sum('requested_quantity')
                 );
 
@@ -505,92 +503,6 @@ class OutletPortalController extends Controller
 
         return redirect()->route('outlet.returns.index')
             ->with('success', 'Pengajuan retur '.$returnRequest->return_number.' berhasil dikirim.');
-    }
-
-    public function dispatchReturn(
-        Request $request,
-        OutletReturn $return,
-        SystemNotificationService $systemNotifications
-    ) {
-        $outlet = $this->outlet($request);
-
-        DB::transaction(function () use ($request, $return, $outlet) {
-            Outlet::whereKey($outlet->id)->lockForUpdate()->firstOrFail();
-            $lockedReturn = OutletReturn::with('items.product')
-                ->whereKey($return->id)
-                ->where('outlet_id', $outlet->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            if ($lockedReturn->status !== 'approved') {
-                throw ValidationException::withMessages([
-                    'return' => 'Hanya retur yang disetujui dan belum dikirim yang dapat diproses.',
-                ]);
-            }
-
-            foreach ($lockedReturn->items as $item) {
-                $quantity = (int) $item->requested_quantity;
-                $stock = OutletStock::where('outlet_id', $outlet->id)
-                    ->where('product_id', $item->product_id)
-                    ->lockForUpdate()
-                    ->first();
-
-                if (! $stock || $stock->quantity < $quantity) {
-                    throw ValidationException::withMessages([
-                        'return' => 'Stok outlet tidak cukup untuk mengirim retur '
-                            .$item->product->name.'.',
-                    ]);
-                }
-
-                $before = $stock->quantity;
-                $stock->quantity -= $quantity;
-                $stock->save();
-                $item->shipped_quantity = $quantity;
-                $item->save();
-
-                OutletStockTransaction::create([
-                    'outlet_id' => $outlet->id,
-                    'product_id' => $item->product_id,
-                    'user_id' => $request->user()->id,
-                    'type' => 'return',
-                    'quantity' => $quantity,
-                    'stock_before' => $before,
-                    'stock_after' => $stock->quantity,
-                    'source_type' => 'return_dispatch_item',
-                    'source_id' => $item->id,
-                    'transaction_date' => now(),
-                    'notes' => 'Pengiriman retur '.$lockedReturn->return_number,
-                ]);
-            }
-
-            $lockedReturn->update([
-                'status' => 'dispatched',
-                'dispatched_by' => $request->user()->id,
-                'dispatched_at' => now(),
-            ]);
-            WorkflowStatusHistory::record(
-                $lockedReturn,
-                'approved',
-                'dispatched',
-                $request->user()->id,
-                'Barang retur dikirim dari outlet.',
-                (int) $lockedReturn->items->sum('shipped_quantity')
-            );
-        });
-
-        $return->loadMissing('outlet');
-        $systemNotifications->record(
-            'return-dispatch:'.$return->id,
-            'return',
-            'Retur '.$return->return_number.' telah dikirim',
-            'Outlet '.$return->outlet->name.' telah mengirim barang retur untuk pemeriksaan gudang.',
-            ['Manager', 'Admin Prolog'],
-            'return',
-            $return->id,
-            $return->return_number
-        );
-
-        return back()->with('success', 'Barang retur dikirim. Stok outlet telah dikurangi.');
     }
 
     public function stocktake(Request $request)
@@ -678,8 +590,16 @@ class OutletPortalController extends Controller
                     }
                 })->whereHas('orderItem', fn ($query) => $query->where('product_id', $product->id));
                 $received = (int) $receiptQuery->sum('validated_quantity');
+                $returnQuery = OutletStockTransaction::where('outlet_id', $outlet->id)
+                    ->where('product_id', $product->id)
+                    ->where('type', 'return')
+                    ->whereDate('transaction_date', '<=', $date);
+                if ($previous) {
+                    $returnQuery->whereDate('transaction_date', '>', $previous->stocktake_date);
+                }
+                $returned = (int) $returnQuery->sum('quantity');
                 $closing = (int) $validated['items'][$productId];
-                $availableBeforeUse = $opening + $received;
+                $availableBeforeUse = $opening + $received - $returned;
                 $used = $availableBeforeUse - $closing;
                 $discrepancy = max(0, -$used);
 

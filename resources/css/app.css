@@ -4215,7 +4215,7 @@ table.table tbody tr:hover td,
 
 .outlet-report-stats {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 16px;
     margin-bottom: 22px;
 }
@@ -4301,7 +4301,7 @@ table.table tbody tr:hover td,
 
 .outlet-report-filters {
     display: grid;
-    grid-template-columns: minmax(200px, 1.5fr) minmax(180px, 1fr) auto;
+    grid-template-columns: minmax(180px, 1.4fr) repeat(3, minmax(140px, 1fr)) auto;
     align-items: end;
     gap: 14px;
     margin-bottom: 20px;

@@ -156,7 +156,9 @@ class DashboardAndAccessTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertSee('Total Distribusi')
-            ->assertSee('Konfirmasi Penerimaan')
+            ->assertDontSee('Konfirmasi Penerimaan')
+            ->assertDontSee('Penerimaan menunggu konfirmasi')
+            ->assertDontSee(route('warehouse.receipts.index'))
             ->assertSee('Retur Menunggu')
             ->assertSee('Grafik Distribusi Bulanan');
     }

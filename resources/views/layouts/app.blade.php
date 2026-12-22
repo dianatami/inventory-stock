@@ -112,10 +112,11 @@
                             <span><svg class="nav-icon" aria-hidden="true"><use href="#icon-truck"/></svg></span> Distribusi Barang
                     </a>
 
-                    @if (in_array(auth()->user()->role, ['Manager', 'Admin Prolog', 'Kepala Logistik'], true))
+                    @if (in_array(auth()->user()->role, ['Manager', 'Admin Prolog'], true))
                         <a href="{{ route('warehouse.receipts.index') }}"
                            class="nav-link {{ request()->routeIs('warehouse.receipts.*') ? 'active' : '' }}">
-                            <span><svg class="nav-icon" aria-hidden="true"><use href="#icon-check-circle"/></svg></span> Validasi Penerimaan
+                            <span><svg class="nav-icon" aria-hidden="true"><use href="#icon-check-circle"/></svg></span>
+                            {{ auth()->user()->role === 'Manager' ? 'Penerimaan Outlet' : 'Validasi Penerimaan' }}
                         </a>
                     @endif
 
